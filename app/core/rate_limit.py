@@ -25,6 +25,11 @@ def login_limit() -> str:
     return get_settings().login_rate_limit
 
 
+def chat_limit() -> str:
+    """Per-IP limit for POST /chat (CHAT_RATE_LIMIT), protects the Gemini free-tier quota."""
+    return get_settings().chat_rate_limit
+
+
 async def rate_limit_exceeded_handler(_: Request, exc: RateLimitExceeded) -> JSONResponse:
     return JSONResponse(
         error_body(
