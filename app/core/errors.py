@@ -69,6 +69,22 @@ class ForbiddenError(AppError):
     code = "FORBIDDEN"
 
 
+class FieldValidationError(AppError):
+    """422 for a check that needs the database (e.g. "unknown turbine class") or looks at
+    several items at once (duplicate labels). Same body as FastAPI's own validation errors:
+    `details.fields = [{field, message, type}]`, so clients handle both the same way.
+    """
+
+    status_code = 422
+    code = "VALIDATION_ERROR"
+
+    def __init__(self, field: str, message: str, type_: str) -> None:
+        super().__init__(
+            "Request validation failed.",
+            details={"fields": [{"field": field, "message": message, "type": type_}]},
+        )
+
+
 def error_body(code: str, message: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"error": {"code": code, "message": message, "details": details or {}}}
 

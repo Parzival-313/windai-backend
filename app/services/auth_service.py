@@ -56,6 +56,11 @@ def user_count(db: Session) -> int:
     return db.scalar(select(func.count()).select_from(User)) or 0
 
 
+def single_admin(db: Session) -> User | None:
+    """The one admin user (the oldest user), or None before `create-admin`."""
+    return db.scalars(select(User).order_by(User.created_at)).first()
+
+
 def validate_new_credentials(email: str, password: str) -> None:
     if not _EMAIL_RE.match(email):
         raise AppError("Email address is not valid.", code="INVALID_EMAIL")
@@ -79,7 +84,7 @@ def reset_password(db: Session, new_password: str) -> User:
     """CLI `create-admin --reset-password`: set the existing admin's password."""
     if problem := security.password_problem(new_password):
         raise AppError(problem, code="WEAK_PASSWORD")
-    user = db.scalars(select(User).order_by(User.created_at)).first()
+    user = single_admin(db)
     if user is None:
         raise AppError("No admin user exists yet; run create-admin first.", code="NO_ADMIN")
     user.password_hash = security.hash_password(new_password)
