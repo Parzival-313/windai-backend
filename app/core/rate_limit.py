@@ -26,7 +26,7 @@ def login_limit() -> str:
 
 
 def chat_limit() -> str:
-    """Per-IP limit for POST /chat (CHAT_RATE_LIMIT), protects the Gemini free-tier quota."""
+    """Per-IP limit for POST /chat (CHAT_RATE_LIMIT), protects the Groq free-tier quota."""
     return get_settings().chat_rate_limit
 
 

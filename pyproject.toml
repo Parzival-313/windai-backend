@@ -24,7 +24,7 @@ dependencies = [
     "pyjwt>=2.10",
     "slowapi>=0.1.9",
     # Chat
-    "google-genai>=3.6",
+    "groq>=1.0",  # LLM chat (Groq, OpenAI-style API)
 ]
 # Science, ML and report libraries are added in the step that first needs them.
 

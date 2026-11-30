@@ -34,8 +34,8 @@ class Settings(BaseSettings):
     admin_email: str | None = None
     admin_password: SecretStr | None = None
 
-    # Chat (Google Gemini). Optional: without a key only POST /chat fails (503).
-    gemini_api_key: SecretStr | None = None
+    # Chat (Groq). Optional: without a key only POST /chat fails (503).
+    groq_api_key: SecretStr | None = None
     chat_rate_limit: str = "20/minute"
 
     # Browser origins allowed to call the API. Comma-separated in the env file.
@@ -56,7 +56,7 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS must list explicit origins; '*' is not allowed")
         return value
 
-    @field_validator("admin_email", "admin_password", "gemini_api_key", mode="before")
+    @field_validator("admin_email", "admin_password", "groq_api_key", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
         # `ADMIN_EMAIL=` in .env arrives as "" — treat it as "not set".

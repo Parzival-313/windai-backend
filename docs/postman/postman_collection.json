@@ -1065,7 +1065,7 @@
                 "chat"
               ]
             },
-            "description": "Login required. Send the whole conversation each time (roles: user, assistant). The reply is streamed plain text. 503 CHAT_UNAVAILABLE = no GEMINI_API_KEY or all models busy."
+            "description": "Login required. Send the whole conversation each time (roles: user, assistant). The reply is streamed plain text. 503 CHAT_UNAVAILABLE = no GROQ_API_KEY or all models busy; 502 = Groq rejected the request (e.g. wrong key)."
           }
         }
       ]
