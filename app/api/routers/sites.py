@@ -1,0 +1,133 @@
+"""`/api/v1/sites` — sites, their turbine layouts, and turbine drags.
+
+Every route needs a bearer token (`CurrentUser`) and only sees the caller's own sites.
+Turbines are addressed by label (`T01`) inside a site.
+"""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Body, Response, status
+
+from app.api.deps import CurrentUser, DbSession
+from app.schemas.sites import (
+    COUNT_MAX,
+    LayoutGenerate,
+    SiteCreate,
+    SiteOut,
+    SitePatch,
+    TurbineIn,
+    TurbineMove,
+    TurbineOut,
+)
+from app.services import site_service
+
+router = APIRouter(prefix="/sites", tags=["sites"])
+
+_401 = {401: {"description": "Not authenticated / invalid token"}}
+_404 = {404: {"description": "Unknown site id, or not yours (SITE_NOT_FOUND)"}}
+_422 = {422: {"description": "Validation error (VALIDATION_ERROR, details.fields)"}}
+
+
+@router.get("", response_model=list[SiteOut], summary="List your sites", responses=_401)
+def list_sites(user: CurrentUser, db: DbSession) -> list[SiteOut]:
+    return [site_service.site_out(s) for s in site_service.list_sites(db, user)]
+
+
+@router.post(
+    "",
+    response_model=SiteOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a site and generate its layout",
+    responses={**_401, **_422},
+)
+def create_site(body: SiteCreate, user: CurrentUser, db: DbSession) -> SiteOut:
+    return site_service.site_out(site_service.create_site(db, user, body))
+
+
+@router.get(
+    "/{site_id}", response_model=SiteOut, summary="Get one site", responses={**_401, **_404}
+)
+def get_site(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SiteOut:
+    return site_service.site_out(site_service.get_site(db, user, site_id))
+
+
+@router.patch(
+    "/{site_id}",
+    response_model=SiteOut,
+    summary="Edit a site (regenerates the layout when location or shape changes)",
+    responses={**_401, **_404, **_422},
+)
+def update_site(site_id: uuid.UUID, body: SitePatch, user: CurrentUser, db: DbSession) -> SiteOut:
+    return site_service.site_out(site_service.update_site(db, user, site_id, body))
+
+
+@router.delete(
+    "/{site_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a site and its turbines",
+    responses={**_401, **_404},
+)
+def delete_site(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> Response:
+    site_service.delete_site(db, user, site_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{site_id}/turbines",
+    response_model=list[TurbineOut],
+    summary="List a site's turbines",
+    responses={**_401, **_404},
+)
+def list_turbines(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> list[TurbineOut]:
+    return site_service.turbines_out(site_service.get_site(db, user, site_id))
+
+
+@router.put(
+    "/{site_id}/turbines",
+    response_model=list[TurbineOut],
+    summary="Replace the whole turbine list",
+    responses={**_401, **_404, **_422},
+)
+def replace_turbines(
+    site_id: uuid.UUID,
+    body: Annotated[list[TurbineIn], Body(max_length=COUNT_MAX)],
+    user: CurrentUser,
+    db: DbSession,
+) -> list[TurbineOut]:
+    site = site_service.replace_turbines(db, user, site_id, body)
+    return site_service.turbines_out(site)
+
+
+@router.post(
+    "/{site_id}/layout/generate",
+    response_model=SiteOut,
+    summary="Regenerate the layout (keepManual=false is the browser's Regenerate)",
+    responses={**_401, **_404, **_422},
+)
+def generate_layout(
+    site_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+    body: LayoutGenerate | None = None,
+) -> SiteOut:
+    keep_manual = body.keep_manual if body is not None else False
+    site = site_service.regenerate_layout(db, user, site_id, keep_manual=keep_manual)
+    return site_service.site_out(site)
+
+
+@router.patch(
+    "/{site_id}/turbines/{label}",
+    response_model=TurbineOut,
+    summary="Move one turbine (a drag): sets manual=true",
+    responses={
+        **_401,
+        404: {"description": "SITE_NOT_FOUND or TURBINE_NOT_FOUND"},
+        **_422,
+    },
+)
+def move_turbine(
+    site_id: uuid.UUID, label: str, body: TurbineMove, user: CurrentUser, db: DbSession
+) -> TurbineOut:
+    site, turbine = site_service.move_turbine(db, user, site_id, label, body.lat, body.lon)
+    return site_service.turbine_out(site, turbine)

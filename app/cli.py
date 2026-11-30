@@ -2,6 +2,7 @@
 
     docker compose exec api python -m app.cli create-admin
     docker compose exec api python -m app.cli create-admin --reset-password
+    docker compose exec api python -m app.cli seed-sites
 
 `argparse` is the stdlib equivalent of Go's `flag` package (with subcommands).
 Passwords are only ever read interactively (`getpass`, no echo) — never from flags,
@@ -16,7 +17,7 @@ from collections.abc import Callable, Sequence
 from app.core import security
 from app.core.errors import AppError
 from app.db.session import get_sessionmaker
-from app.services import auth_service
+from app.services import auth_service, site_service
 
 Prompt = Callable[[str], str]
 
@@ -61,6 +62,27 @@ def create_admin(
         return 0
 
 
+def seed_sites(*, out: Callable[[str], None] = print) -> int:
+    """Create the Cox's Bazar sample site for the admin, once (safe to run again).
+
+    Writes to the database in DATABASE_URL (Neon if it is set in .env).
+    """
+    with get_sessionmaker()() as db:
+        admin = auth_service.single_admin(db)
+        if admin is None:
+            out("No admin user exists yet. Run `create-admin` first.")
+            return 1
+        site, created = site_service.seed_coxs_bazar(db, admin)
+        if not created:
+            out(f"Already exists: {site.name} ({site.id}). Nothing changed.")
+            return 0
+        out(
+            f"Created {site.name} ({site.id}): {site.turbine_class_id}, radius {site.radius_m} m, "
+            f"{site.layout_info['placed']}/{site.turbine_count} turbines placed."
+        )
+        return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="AEOLUS operator CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -70,6 +92,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--reset-password", action="store_true", help="Set a new password for the existing admin"
     )
     p_admin.add_argument("--email", help="Admin email (otherwise prompted)")
+
+    sub.add_parser("seed-sites", help="Create the Cox's Bazar sample site (once)")
     return parser
 
 
@@ -78,6 +102,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "create-admin":
             return create_admin(reset_password=args.reset_password, email=args.email)
+        if args.command == "seed-sites":
+            return seed_sites()
     except AppError as exc:
         print(f"Error: {exc.message}", file=sys.stderr)
         return 1

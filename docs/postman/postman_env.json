@@ -36,6 +36,12 @@
       "value": "",
       "type": "secret",
       "enabled": true
+    },
+    {
+      "key": "siteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
     }
   ]
 }

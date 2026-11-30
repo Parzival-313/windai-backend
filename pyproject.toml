@@ -15,6 +15,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "alembic>=1.14",
     "geoalchemy2>=0.16",
+    "shapely>=2.0", # Step 3: PostGIS points <-> lat/lon (geoalchemy2.shape)
     # Jobs
     "celery[redis]>=5.4",
     "redis>=5.2",
@@ -22,6 +23,8 @@ dependencies = [
     "pwdlib[argon2]>=0.2.1",
     "pyjwt>=2.10",
     "slowapi>=0.1.9",
+    # Chat
+    "google-genai>=3.6",
 ]
 # Science, ML and report libraries are added in the step that first needs them.
 

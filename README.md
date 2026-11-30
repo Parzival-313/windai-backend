@@ -64,6 +64,13 @@ Forgot the password? `docker compose exec api python -m app.cli create-admin --r
 `ADMIN_PASSWORD` in `.env`; the API creates the admin on start if none exists — then delete
 `ADMIN_PASSWORD` from `.env`.
 
+Then create the Cox's Bazar sample site once (safe to repeat; writes to the database in
+`DATABASE_URL`):
+
+```powershell
+docker compose exec api python -m app.cli seed-sites
+```
+
 Log in with `POST /api/v1/auth/login`, then use the `accessToken` as `Authorization: Bearer …`
 (Swagger: **Authorize** button).
 
