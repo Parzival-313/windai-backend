@@ -22,8 +22,7 @@ frontend's `generateLayout`), stores it, and keeps hand-dragged turbines.
 | `POST /api/v1/sites/{id}/layout/generate` | Generate Layout | Bearer |
 | `PATCH /api/v1/sites/{id}/turbines/{label}` | Move Turbine | Bearer |
 
-Postman: folder **Sites** in `docs/postman/postman_collection.json`, plus the subfolder
-**Step 3 Tests (temporary)** with the scenario requests used in §4.
+Postman: folder **Sites** in `docs/postman/postman_collection.json`.
 
 ---
 
@@ -274,29 +273,31 @@ is allowed (`outside: true`).
 
 ## 4. Manual test checklist
 
-Do §1 first (restart, seed, Login). Requests marked *(T)* are in **Step 3 Tests (temporary)**.
+Do §1 first (restart, seed, Login). Run **Create Site** before the requests that use
+`{{siteId}}`, and **Delete Site** last. For the error cases, edit the request body (or set
+Auth to *No Auth*) and send it again.
 
 | # | Do this in Postman | Expect |
 |---|---|---|
 | 1 | List Sites | 200; Cox's Bazar is there: lat 21.4347, lon 92.0053, `g62`, radius 3000, count 16, layoutDir 200, `placed` 16, `warnings` [] |
-| 2 | List Sites - No Auth *(T)* | 401 `NOT_AUTHENTICATED` |
+| 2 | List Sites with Auth set to *No Auth* | 401 `NOT_AUTHENTICATED` |
 | 3 | Create Site | 201, 12 turbines `T01`–`T12`, `layoutInfo` `{spacing [4,7], placed 12, requested 12, relaxed false}`; `siteId` is saved |
-| 4 | Create Site - Defaults Only *(T)* | 201, name `New site`, radius 1800, count 12, `g45`, layoutDir 270 |
-| 5 | Create Site - Outside Study Region *(T)* | 201 with `warnings[0].code` `OUTSIDE_STUDY_REGION` |
-| 6 | Create Site - Radius Too Small *(T)* | 422, `details.fields[0].field` = `radius` |
-| 7 | Create Site - Unknown Model *(T)* | 422, field `model`, type `unknown_turbine_class` |
-| 8 | Create Site - Too Small For Count *(T)* | 201, `placed` < 80, `relaxed` true, `spacing` [1.6, 2.2] |
-| 9 | Move Turbine (`siteId` is now the site from row 4) | 200, `T03` with `manual` true, `outside` false |
-| 10 | Move Turbine - Outside Radius *(T)* | 200, `T05` `manual` true, `outside` true |
-| 11 | Generate Layout - Keep Manual *(T)* | 200, `T03` and `T05` unchanged and `manual` true |
-| 12 | Update Site (radius 2400) | 200, `T03`/`T05` still manual and in place (`T05` still `outside` true, it is ~6.7 km out); the other turbines are re-placed |
+| 4 | Create Site with body `{"lat": 21.5, "lon": 91.9}` | 201, name `New site`, radius 1800, count 12, `g45`, layoutDir 270 |
+| 5 | Create Site with `lat` 0, `lon` 0 | 201 with `warnings[0].code` `OUTSIDE_STUDY_REGION` |
+| 6 | Create Site with `radius` 400 | 422, `details.fields[0].field` = `radius` |
+| 7 | Create Site with `model` `g99` | 422, field `model`, type `unknown_turbine_class` |
+| 8 | Create Site with `radius` 500, `count` 80, `model` `g62` | 201, `placed` < 80, `relaxed` true, `spacing` [1.6, 2.2] |
+| 9 | Move Turbine | 200, `T03` with `manual` true, `outside` false |
+| 10 | Move Turbine with `lat` 21.56 (~6.7 km north) | 200, `manual` true, `outside` true |
+| 11 | Generate Layout with `keepManual` true | 200, the moved turbine unchanged and `manual` true |
+| 12 | Update Site (radius 2400) | 200, moved turbines still manual and in place; the others are re-placed |
 | 13 | Generate Layout (`keepManual` false) | 200, no turbine has `manual` true |
-| 14 | Move Turbine, then Update Site - Move Centre *(T)* | 200, `lat` 21.52, no turbine has `manual` true |
-| 15 | Update Site - Null Value *(T)* | 422, field `radius` |
+| 14 | Move Turbine, then Update Site with `{"lat": 21.52}` | 200, `lat` 21.52, no turbine has `manual` true |
+| 15 | Update Site with `{"radius": null}` | 422, field `radius` |
 | 16 | Replace Turbines | 200, two turbines `T01` (manual) and `T02`; Get Site → `count` 12, `placed` 2 |
-| 17 | Replace Turbines - Duplicate Id *(T)* | 422, field `1.id`, type `duplicate_turbine_id` |
-| 18 | Move Turbine - Unknown Label *(T)* | 404 `TURBINE_NOT_FOUND` |
-| 19 | Get Site - Unknown Id *(T)* | 404 `SITE_NOT_FOUND` |
+| 17 | Replace Turbines with two items both `T01` | 422, field `1.id`, type `duplicate_turbine_id` |
+| 18 | Move Turbine with label `T99` in the URL | 404 `TURBINE_NOT_FOUND` |
+| 19 | Get Site with id `00000000-0000-0000-0000-000000000000` | 404 `SITE_NOT_FOUND` |
 | 20 | Delete Site, then Get Site and List Turbines | 204, then 404 `SITE_NOT_FOUND` for both |
 | 21 | (terminal) run `seed-sites` again | `Already exists: Cox's Bazar (…). Nothing changed.` |
 
