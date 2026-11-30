@@ -31,6 +31,7 @@ os.environ.setdefault("CORS_ORIGINS", "http://localhost:5500")
 os.environ["ADMIN_EMAIL"] = ""  # never bootstrap an admin from the developer's .env
 os.environ["ADMIN_PASSWORD"] = ""
 os.environ["LOGIN_RATE_LIMIT"] = "5/minute"
+os.environ["GEMINI_API_KEY"] = ""  # tests never call the real Gemini API
 
 from app.core.config import get_settings  # noqa: E402
 
