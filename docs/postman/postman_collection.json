@@ -392,6 +392,57 @@
           ]
         },
         {
+          "name": "Create Site - From Assistant Result",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sites"
+              ]
+            },
+            "description": "The values the frontend assistant gives for: wind from 270, 21.815 N 91.86 E, 12 turbines, 4.5 MW class (radius 1450 m, standard 4D x 7D spacing). Expect 201 with layoutInfo.placed 12 and spacing [4, 7]: the backend layout must match what the assistant promised. Saves the new id as {{siteId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Assistant Site\",\n  \"lat\": 21.815,\n  \"lon\": 91.86,\n  \"radius\": 1450,\n  \"count\": 12,\n  \"model\": \"g45\",\n  \"layoutDir\": 270\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const s = pm.response.json();",
+                  "  pm.environment.set('siteId', s.id);",
+                  "  pm.test('all 12 turbines placed at 4D x 7D', () => {",
+                  "    pm.expect(s.layoutInfo.placed).to.eql(12);",
+                  "    pm.expect(s.layoutInfo.spacing).to.eql([4, 7]);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Get Site",
           "request": {
             "method": "GET",
@@ -1066,6 +1117,39 @@
               ]
             },
             "description": "Login required. Send the whole conversation each time (roles: user, assistant). The reply is streamed plain text. 503 CHAT_UNAVAILABLE = no GROQ_API_KEY or all models busy; 502 = Groq rejected the request (e.g. wrong key)."
+          }
+        },
+        {
+          "name": "Chat - Explain Layout Numbers",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"wind from 270, 21.815, 91.86, 12 turbines\"\n    },\n    {\n      \"role\": \"assistant\",\n      \"content\": \"**12 turbines at 21.8150N, 91.8600E**, wind from **270 W**\\n- Rows run N-S (0 / 180), crosswind to the wind.\\n- 4.5 MW class (rotor 145 m): **54.0 MW** (12 x 4.5), spacing 4D x 7D (580 x 1015 m), radius 1.45 km (6.6 km2)\\n- Wind and energy: not available. No energy figure is given.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Explain these numbers\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat"
+              ]
+            },
+            "description": "What the frontend sends for the 'Explain these numbers' chip: the assistant's computed result is in the history as an assistant message, then the question. The server sees no sites, so the reply can only explain numbers it was given."
           }
         }
       ]

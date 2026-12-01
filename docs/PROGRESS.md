@@ -54,7 +54,7 @@ Updated at the end of every step. Design: `docs/AEOLUS_Backend_Design_and_Handof
 - `POST /api/v1/chat` (Bearer, rate limit `CHAT_RATE_LIMIT=20/minute`): body `{messages:[{role: user|assistant, content}]}`, reply streamed as `text/plain`. **Groq** via the `groq` SDK (switched from Gemini 2026-12-01, user's choice); models tried in order `openai/gpt-oss-120b` → `llama-3.3-70b-versatile` → `llama-3.1-8b-instant`, skipping 429/498/5xx and connection errors. Other Groq errors (e.g. 401 wrong key) → 502 `CHAT_UNAVAILABLE`.
 - Key `GROQ_API_KEY` via settings; empty → API still starts, chat answers 503 `CHAT_UNAVAILABLE`. No history stored (client sends the whole conversation). General assistant for now; no AEOLUS data access yet.
 - Tests: `tests/test_chat_api.py` (fake Groq client). Postman folder `Chat`.
-- **Frontend chat** (repo `windai-frontend`, `AeolusAi.html`, Assistant tab): sign-in via `POST /auth/login`, streamed chat via `POST /chat`; signed out it stays the built-in guide. Access and refresh tokens are kept in `sessionStorage` and refreshed automatically. The API base is `http://localhost:8000/api/v1` on localhost; `HOSTED_API_BASE` is empty (set in Step 9). Replies render Markdown + LaTeX (`marked`, `DOMPurify`, `KaTeX` from unpkg).
+- **Frontend chat** (repo `windai-frontend`, `AeolusAi.html`, Assistant tab): sign-in via `POST /auth/login` (in the top-bar Settings menu, with the dark-mode switch), streamed chat via `POST /chat`; signed out it stays the built-in guide. Access and refresh tokens are kept in `sessionStorage` and refreshed automatically. The API base is `http://localhost:8000/api/v1` on localhost; `HOSTED_API_BASE` points at the Render deployment (see Deployment). Replies render Markdown + LaTeX (`marked`, `DOMPurify`, `KaTeX` from unpkg).
 - Run locally: in `windai-frontend`, `npm run dev`, then open http://localhost:5500/dashboard. If 5500 is busy the server moves to the next port, which `CORS_ORIGINS` rejects (sign-in shows "Can't reach the server").
 - End-to-end 2026-12-01: the user tested replies, a follow-up, reload and sign-out against the real API; CORS and expired-token handling checked. Markdown/LaTeX rendering was added afterwards and checked with a simulated reply only.
 
@@ -62,7 +62,14 @@ Updated at the end of every step. Design: `docs/AEOLUS_Backend_Design_and_Handof
 - Done in `windai-frontend/AeolusAi.html`: signed in, turbine classes come from `GET /turbine-classes` and sites from `GET /sites`; add, edit, drag, regenerate and delete are written back (`POST`, `PATCH`, `PUT …/turbines`, `DELETE`), 600 ms after the last change. The browser's layout is what gets saved. Sign-out and token refresh/logout are wired.
 - Signed out: the five browser-only demo sites, as before; they are never uploaded.
 - Tested 2026-12-01 against a fake API (sync calls, token refresh, expiry, sign-out), the expired-session path against the real API, and the request bodies against the backend schemas. Real API 2026-12-01: the user created, edited, reloaded and deleted a site; the API logs show only successful responses.
-- Not done: assessments and results tabs, report PDF, `HOSTED_API_BASE`, hosted `CORS_ORIGINS`, delivery items in design §11 Step 9.
+- Not done: assessments and results tabs, report PDF, delivery items in design §11 Step 9.
+
+## Deployment (2026-12-01)
+- API: Render web service `aeolus-api` (Docker, free plan, Singapore, branch `main`) at https://aeolus-api.onrender.com. Redis: Render Key Value `aeolus-redis` (free, `noeviction`). Database: Neon.
+- Render env vars: `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `GROQ_API_KEY`, `ENVIRONMENT`, `CORS_ORIGINS=https://aeolusai.vercel.app`, `PORT=8000` (must match the Dockerfile's port, or the deploy fails the port scan). Health check path left empty.
+- Frontend: Vercel, https://aeolusai.vercel.app (`HOSTED_API_BASE` set).
+- Checked: `/health` ok, CORS preflight from the Vercel origin ok, live page serves the API address. The user confirmed sign-in, saved sites and chat on the live site (2026-12-01).
+- Limits: the free API sleeps after 15 idle minutes (about a minute to wake). No worker or persistent disk is deployed; both are needed from Steps 5–6, and a Render disk cannot be shared between services.
 
 ## Decisions made after the design doc
 - **Manual testing in Postman** (`docs/postman/`), one folder per domain, one cleanly named request per endpoint — replaces the design's `http/*.http` files.
