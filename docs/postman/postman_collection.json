@@ -1062,6 +1062,128 @@
               }
             }
           ]
+        },
+        {
+          "name": "Generate Site AI Summary (English)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sites/{{siteId}}/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sites",
+                "{{siteId}}",
+                "summary"
+              ]
+            },
+            "description": "Generates a concise English executive screening summary for {{siteId}} using only supplied resource, physics yield, and ML-corrected yield metrics with caveats and disclaimer. Requires GROQ_API_KEY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns English summary, warnings, metrics, and disclaimer', () => {",
+                  "  pm.expect(b.site_id).to.eql(pm.environment.get('siteId'));",
+                  "  pm.expect(b.site_name).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.language).to.eql('en');",
+                  "  pm.expect(b.summary).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.model_used).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.warnings).to.be.an('array').and.not.empty;",
+                  "  pm.expect(b.resource).to.include.all.keys('site_id', 'matched_reference', 'mean_ws_ms', 'disclaimer');",
+                  "  pm.expect(b.physics_yield).to.include.all.keys('site_id', 'physics_aep_mwh', 'physics_cf', 'disclaimer');",
+                  "  pm.expect(b.ml_yield).to.include.all.keys('site_id', 'corrected_aep_mwh', 'corrected_cf', 'range_cf', 'extrapolating', 'disclaimer');",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Generate Site AI Summary (Bangla)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": \"bn\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sites/{{siteId}}/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sites",
+                "{{siteId}}",
+                "summary"
+              ]
+            },
+            "description": "Generates a concise Bangla executive screening summary for {{siteId}} using only supplied resource, physics yield, and ML-corrected yield metrics with caveats and disclaimer. Requires GROQ_API_KEY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns Bangla summary, warnings, metrics, and disclaimer', () => {",
+                  "  pm.expect(b.site_id).to.eql(pm.environment.get('siteId'));",
+                  "  pm.expect(b.site_name).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.language).to.eql('bn');",
+                  "  pm.expect(b.summary).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.model_used).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.warnings).to.be.an('array').and.not.empty;",
+                  "  pm.expect(b.resource).to.include.all.keys('site_id', 'matched_reference', 'mean_ws_ms', 'disclaimer');",
+                  "  pm.expect(b.physics_yield).to.include.all.keys('site_id', 'physics_aep_mwh', 'physics_cf', 'disclaimer');",
+                  "  pm.expect(b.ml_yield).to.include.all.keys('site_id', 'corrected_aep_mwh', 'corrected_cf', 'range_cf', 'extrapolating', 'disclaimer');",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
