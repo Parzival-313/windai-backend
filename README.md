@@ -1,16 +1,19 @@
 # windai-backend (AEOLUS)
 
 Backend for **AEOLUS**, a browser-based wind-farm screening tool and 3D digital twin for
-Bangladesh: long-term ERA5 wind resource, generic-turbine energy yield with wakes,
-P50/P75/P90, an optional ENSO + IOD climate adjustment and a PDF report.
+Bangladesh: long-term ERA5 reference wind resource, Weibull physics yield, US-trained ML
+upper-range scenario, site-aware Groq AI chat + bilingual (`en`/`bn`) executive summaries,
+and pgvector RAG documentation search.
 Outputs are **screening-level, not bankable**.
 
+- Team manual & full API runbook: [docs/TEAM_MANUAL.md](docs/TEAM_MANUAL.md)
+- Frontend integration checklist (Vercel repo): [docs/FRONTEND_CHANGES.md](docs/FRONTEND_CHANGES.md)
 - Design / source of truth: [docs/AEOLUS_Backend_Design_and_Handoff.md](docs/AEOLUS_Backend_Design_and_Handoff.md)
 - Frontend reference copy: [frontend/AeolusAi.html](frontend/AeolusAi.html)
 
 ## Stack
 
-FastAPI · PostgreSQL 16 + PostGIS · SQLAlchemy 2 + Alembic · Celery + Redis · Docker Compose · `uv`
+FastAPI · PostgreSQL 16 + PostGIS + `pgvector` · SQLAlchemy 2 + Alembic · Celery + Redis · Docker Compose · `uv`
 
 ## Run locally (Docker Desktop)
 
@@ -64,11 +67,17 @@ Forgot the password? `docker compose exec api python -m app.cli create-admin --r
 `ADMIN_PASSWORD` in `.env`; the API creates the admin on start if none exists — then delete
 `ADMIN_PASSWORD` from `.env`.
 
-Then create the Cox's Bazar sample site once (safe to repeat; writes to the database in
-`DATABASE_URL`):
+Then seed all 10 Bangladesh screening reference sites once (safe to repeat; writes to the
+database in `DATABASE_URL`):
 
 ```powershell
 docker compose exec api python -m app.cli seed-sites
+```
+
+Optional (requires `GEMINI_API_KEY`): embed `rag_docs/*.md` into PostgreSQL `pgvector`:
+
+```powershell
+docker compose exec api python -m app.cli ingest-docs
 ```
 
 Log in with `POST /api/v1/auth/login`, then use the `accessToken` as `Authorization: Bearer …`
@@ -76,10 +85,10 @@ Log in with `POST /api/v1/auth/login`, then use the `accessToken` as `Authorizat
 
 ## Manual testing with Postman
 
-Import both files from [docs/postman/](docs/postman/):
+Import both shared files from [docs/postman/](docs/postman/):
 
-- `AEOLUS.postman_collection.json` — one folder per build step
-- `AEOLUS.local.postman_environment.json` — select the **AEOLUS local** environment
+- `postman_collection.json` — shared collection (`Health`, `Authentication`, `Turbine Classes`, `Sites`, `Chat`, `"Pallab - features"`, `"Shadman - tests"`)
+- `postman_env.json` — select the **AEOLUS local** environment
 
 ## Automated tests
 
