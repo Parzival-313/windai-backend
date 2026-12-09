@@ -63,7 +63,7 @@ def create_admin(
 
 
 def seed_sites(*, out: Callable[[str], None] = print) -> int:
-    """Create the Cox's Bazar sample site for the admin, once (safe to run again).
+    """Seed the 10 Bangladesh reference sites for the admin (safe to run again).
 
     Writes to the database in DATABASE_URL (Neon if it is set in .env).
     """
@@ -72,13 +72,23 @@ def seed_sites(*, out: Callable[[str], None] = print) -> int:
         if admin is None:
             out("No admin user exists yet. Run `create-admin` first.")
             return 1
-        site, created = site_service.seed_coxs_bazar(db, admin)
-        if not created:
-            out(f"Already exists: {site.name} ({site.id}). Nothing changed.")
-            return 0
+        results = site_service.seed_bd_sites(db, admin)
+        created_count = 0
+        skipped_count = 0
+        for site, created in results:
+            if created:
+                created_count += 1
+                out(
+                    f"Created {site.name} ({site.id}): {site.turbine_class_id}, "
+                    f"radius {site.radius_m} m, "
+                    f"{site.layout_info['placed']}/{site.turbine_count} turbines placed."
+                )
+            else:
+                skipped_count += 1
+                out(f"Already exists: {site.name} ({site.id}). Nothing changed.")
         out(
-            f"Created {site.name} ({site.id}): {site.turbine_class_id}, radius {site.radius_m} m, "
-            f"{site.layout_info['placed']}/{site.turbine_count} turbines placed."
+            f"Seed complete: {created_count} created, {skipped_count} already existed "
+            f"(total {len(results)} BD sites)."
         )
         return 0
 
@@ -93,7 +103,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_admin.add_argument("--email", help="Admin email (otherwise prompted)")
 
-    sub.add_parser("seed-sites", help="Create the Cox's Bazar sample site (once)")
+    sub.add_parser(
+        "seed-sites", help="Seed the 10 Bangladesh reference sites for the admin (idempotent)"
+    )
     return parser
 
 
