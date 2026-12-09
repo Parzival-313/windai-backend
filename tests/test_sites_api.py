@@ -59,6 +59,7 @@ _ID = str(uuid.uuid4())
         ("GET", ""),
         ("POST", ""),
         ("GET", f"/{_ID}"),
+        ("GET", f"/{_ID}/resource"),
         ("PATCH", f"/{_ID}"),
         ("DELETE", f"/{_ID}"),
         ("GET", f"/{_ID}/turbines"),
@@ -405,24 +406,46 @@ def test_seed_sites_without_admin(db):
     assert "create-admin" in lines[0]
 
 
-def test_seed_sites_creates_coxs_bazar_once(db, admin_user):
+def test_seed_sites_creates_all_bd_sites_idempotently(db, admin_user):
     lines: list[str] = []
     assert cli.seed_sites(out=lines.append) == 0
-    assert lines[-1].startswith("Created Cox's Bazar")
-    assert cli.seed_sites(out=lines.append) == 0
-    assert lines[-1].startswith("Already exists")
+    assert lines[-1] == "Seed complete: 10 created, 0 already existed (total 10 BD sites)."
 
-    sites = list(db.scalars(select(Site)))
-    assert len(sites) == 1
-    out = site_service.site_out(sites[0])
-    assert (out.name, out.lat, out.lon, out.model, out.radius, out.count, out.layout_dir) == (
-        "Cox's Bazar",
-        21.4347,
-        92.0053,
-        "g62",
+    # Running a second time is a no-op.
+    lines2: list[str] = []
+    assert cli.seed_sites(out=lines2.append) == 0
+    assert lines2[-1] == "Seed complete: 0 created, 10 already existed (total 10 BD sites)."
+
+    sites = list(db.scalars(select(Site).order_by(Site.name)))
+    assert len(sites) == 10
+
+    by_name = {s.name: site_service.site_out(s) for s in sites}
+    assert set(by_name) == set(site_service.BD_SITE_NAMES.values())
+
+    cox = by_name["Cox's Bazar"]
+    assert (cox.lat, cox.lon, cox.model, cox.radius, cox.count, cox.layout_dir) == (
+        21.45,
+        91.98,
+        "g36",
         3000,
-        16,
-        200,
+        30,
+        231,
     )
-    assert out.warnings == []
-    assert out.layout_info.placed == 16
+    assert cox.warnings == []
+
+    # Sirajganj (24.45 N) is north of the 23.0 N study region boundary -> warning only.
+    siraj = by_name["Sirajganj"]
+    assert [w.code for w in siraj.warnings] == ["OUTSIDE_STUDY_REGION"]
+
+    for out in by_name.values():
+        assert out.model == "g36"
+        assert out.radius == 3000
+        assert out.layout_info.placed == out.count
+
+    # Deleting one site and re-running seed-sites recreates only the missing one.
+    db.delete(next(s for s in sites if s.name == "Teknaf"))
+    db.commit()
+    lines3: list[str] = []
+    assert cli.seed_sites(out=lines3.append) == 0
+    assert lines3[-1] == "Seed complete: 1 created, 9 already existed (total 10 BD sites)."
+    assert db.scalar(select(func.count()).select_from(Site)) == 10

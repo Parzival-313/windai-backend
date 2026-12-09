@@ -720,7 +720,143 @@
     {
       "name": "Pallab - features",
       "description": "Backend feature endpoints added by Pallab (P1-P9).",
-      "item": []
+      "item": [
+        {
+          "name": "List Reference Sites",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reference-sites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reference-sites"
+              ]
+            },
+            "description": "Returns all 40 screening reference sites (30 labelled US + 10 unlabelled BD) with demo disclaimer."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns 40 reference sites and disclaimer', () => {",
+                  "  pm.expect(b.count).to.eql(40);",
+                  "  pm.expect(b.sites).to.have.lengthOf(40);",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "  pm.expect(b.sites[0]).to.include.all.keys('code', 'state', 'weibull_a', 'weibull_k', 'mean_ws_ms', 'air_density');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Reference Sites (BD Only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reference-sites?state={{referenceState}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reference-sites"
+              ],
+              "query": [
+                {
+                  "key": "state",
+                  "value": "{{referenceState}}"
+                }
+              ]
+            },
+            "description": "Filters reference sites by state (e.g. BD returns the 10 unlabelled Bangladesh sites)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns 10 unlabelled BD sites and disclaimer', () => {",
+                  "  pm.expect(b.count).to.eql(10);",
+                  "  pm.expect(b.sites).to.have.lengthOf(10);",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "  b.sites.forEach((s) => {",
+                  "    pm.expect(s.state).to.eql('BD');",
+                  "    pm.expect(s.is_labelled).to.eql(false);",
+                  "    pm.expect(s.actual_aep_mwh).to.eql(null);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Site Resource",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sites/{{siteId}}/resource",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sites",
+                "{{siteId}}",
+                "resource"
+              ]
+            },
+            "description": "Matches {{siteId}} to the nearest reference site via haversine distance and returns Weibull, wind speed, directional, and air-density parameters."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns matched reference resource and disclaimer', () => {",
+                  "  pm.expect(b.site_id).to.eql(pm.environment.get('siteId'));",
+                  "  pm.expect(b.matched_reference).to.include.all.keys('code', 'name', 'state', 'distance_m');",
+                  "  pm.expect(b.weibull_a).to.be.a('number');",
+                  "  pm.expect(b.weibull_k).to.be.a('number');",
+                  "  pm.expect(b.mean_ws_ms).to.be.a('number');",
+                  "  pm.expect(b.dominant_dir_deg).to.be.a('number');",
+                  "  pm.expect(b.quarterly_mean_ws).to.include.all.keys('q1', 'q2', 'q3', 'q4');",
+                  "  pm.expect(b.monthly_std_ms).to.be.a('number');",
+                  "  pm.expect(b.air_density).to.be.a('number');",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

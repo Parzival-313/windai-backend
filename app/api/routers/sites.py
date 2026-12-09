@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Response, status
 
 from app.api.deps import CurrentUser, DbSession
+from app.schemas.resource import SiteResourceOut
 from app.schemas.sites import (
     COUNT_MAX,
     LayoutGenerate,
@@ -20,7 +21,7 @@ from app.schemas.sites import (
     TurbineMove,
     TurbineOut,
 )
-from app.services import site_service
+from app.services import resource_service, site_service
 
 router = APIRouter(prefix="/sites", tags=["sites"])
 
@@ -50,6 +51,18 @@ def create_site(body: SiteCreate, user: CurrentUser, db: DbSession) -> SiteOut:
 )
 def get_site(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SiteOut:
     return site_service.site_out(site_service.get_site(db, user, site_id))
+
+
+@router.get(
+    "/{site_id}/resource",
+    response_model=SiteResourceOut,
+    summary="Get nearest reference wind resource parameters for a site",
+    responses={**_401, **_404},
+)
+def get_site_resource(
+    site_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> SiteResourceOut:
+    return resource_service.get_site_resource(db, user, site_id)
 
 
 @router.patch(

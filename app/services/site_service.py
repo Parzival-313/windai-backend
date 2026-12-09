@@ -42,10 +42,21 @@ STUDY_REGION = {"west": 89.0, "east": 93.0, "south": 15.5, "north": 23.0}
 # Map colours (frontend `SITE_COLORS`), assigned in turn by how many sites the user has.
 SITE_COLORS = ("#36cfc0", "#f2b350", "#7aa2ff", "#ff7a90", "#a3e635", "#c084fc")
 
-# Seed site (design §3; values are the design's fallback, confirmed 2026-11-21).
-COXS_BAZAR = SiteCreate(
-    name="Cox's Bazar", lat=21.4347, lon=92.0053, radius=3000, count=16, model="g62", layout_dir=200
-)
+# Bangladesh seed defaults (10 BD rows from app/data/reference_sites.json).
+BD_SEED_MODEL = "g36"
+BD_SEED_RADIUS_M = 3000
+BD_SITE_NAMES: dict[str, str] = {
+    "bob_north": "Bay of Bengal North",
+    "chittagong_coast": "Chittagong Coast",
+    "cox_bazar": "Cox's Bazar",
+    "feni_coastal": "Feni Coastal",
+    "hatiya_island": "Hatiya Island",
+    "kutubdia_island": "Kutubdia Island",
+    "sandwip_offshore": "Sandwip Offshore",
+    "sirajganj": "Sirajganj",
+    "st_martins": "St. Martin's Island",
+    "teknaf": "Teknaf",
+}
 
 
 # --- points ---------------------------------------------------------------------------
@@ -329,11 +340,33 @@ def move_turbine(
     return site, turbine
 
 
-def seed_coxs_bazar(db: Session, owner: User) -> tuple[Site, bool]:
-    """Create the Cox's Bazar sample site once. Returns (site, created)."""
-    existing = db.scalar(
-        select(Site).where(Site.owner_id == owner.id, Site.name == COXS_BAZAR.name)
-    )
-    if existing is not None:
-        return existing, False
-    return create_site(db, owner, COXS_BAZAR), True
+def seed_bd_sites(db: Session, owner: User) -> list[tuple[Site, bool]]:
+    """Seed the 10 Bangladesh reference sites idempotently. Returns [(site, created), ...]."""
+    from app.services.resource_service import list_reference_sites
+
+    existing_by_name = {
+        s.name: s for s in db.scalars(select(Site).where(Site.owner_id == owner.id))
+    }
+    results: list[tuple[Site, bool]] = []
+    for ref in list_reference_sites(state="BD"):
+        name = BD_SITE_NAMES.get(ref.code, ref.name)
+        existing = existing_by_name.get(name)
+        if existing is not None:
+            results.append((existing, False))
+            continue
+        site = create_site(
+            db,
+            owner,
+            SiteCreate(
+                name=name,
+                lat=ref.lat,
+                lon=ref.lon,
+                radius=BD_SEED_RADIUS_M,
+                count=ref.n_turbines,
+                model=BD_SEED_MODEL,
+                layout_dir=round(ref.dominant_dir_deg) % 360,
+            ),
+        )
+        existing_by_name[name] = site
+        results.append((site, True))
+    return results
