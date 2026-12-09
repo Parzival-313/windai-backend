@@ -32,8 +32,8 @@ class FakeCompletions:
         self.fail = fail  # model -> HTTP status to raise
         self.calls: list[dict] = []
 
-    def create(self, *, model, messages, stream):
-        self.calls.append({"model": model, "messages": messages})
+    def create(self, *, model, messages, stream, **kwargs):
+        self.calls.append({"model": model, "messages": messages, "stream": stream, **kwargs})
         if model in self.fail:
             raise _status_error(self.fail[model])
         return iter([_chunk(None), _chunk("Hi "), _chunk("there!")])

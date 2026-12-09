@@ -959,6 +959,109 @@
               }
             }
           ]
+        },
+        {
+          "name": "Site-Aware Chat (Plain Text)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"site_id\": \"{{siteId}}\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Compare the physics and ML-corrected yields for this site and state any caveats.\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat"
+              ]
+            },
+            "description": "Site-aware chat (plain-text stream) with optional site_id context and Groq tool calling (up to 4 rounds). Requires GROQ_API_KEY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('returns plain-text streamed chat reply', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/plain');",
+                  "  pm.expect(pm.response.text().trim()).to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Site-Aware Chat (SSE Stream)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"site_id\": \"{{siteId}}\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Summarize the wind resource and physics vs ML yield for this site.\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/chat/stream",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat",
+                "stream"
+              ]
+            },
+            "description": "Site-aware chat (SSE stream) emitting thinking, token, error, and [DONE] events with optional site_id context and Groq tool calling (up to 4 rounds). Requires GROQ_API_KEY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('returns SSE stream with token or thinking events and [DONE]', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream');",
+                  "  const body = pm.response.text();",
+                  "  pm.expect(body).to.include('data: [DONE]');",
+                  "  pm.expect(body).to.include('\"type\":');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
