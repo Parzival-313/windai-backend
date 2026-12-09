@@ -1,0 +1,14 @@
+{
+  "model_type": "log_linear_ols",
+  "feature": "era5_mean_ws_ms",
+  "target": "log_correction_factor",
+  "intercept": 2.781373,
+  "coefficient": -0.393236,
+  "trained_on": 30,
+  "total_reference_sites": 40,
+  "loo_mae_cf": 0.061915,
+  "physics_mae_cf": 0.102236,
+  "training_ws_min_ms": 4.0616,
+  "training_ws_max_ms": 7.2996,
+  "caveat": "Trained on 30 US wind farms; applying to Bangladesh represents an upper-range scenario, not a bankable prediction. Sites with mean_ws_ms outside [training_ws_min_ms, training_ws_max_ms] are extrapolating."
+}

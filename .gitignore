@@ -36,3 +36,6 @@ data/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Training Data
+/data/raw/

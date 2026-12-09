@@ -716,6 +716,11 @@
           }
         }
       ]
+    },
+    {
+      "name": "Pallab - features",
+      "description": "Backend feature endpoints added by Pallab (P1-P9).",
+      "item": []
     }
   ]
 }
