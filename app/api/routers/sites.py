@@ -10,6 +10,8 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Response, status
 
 from app.api.deps import CurrentUser, DbSession
+from app.schemas.aep import SiteYieldOut
+from app.schemas.ml import SiteYieldMLOut
 from app.schemas.resource import SiteResourceOut
 from app.schemas.sites import (
     COUNT_MAX,
@@ -21,7 +23,7 @@ from app.schemas.sites import (
     TurbineMove,
     TurbineOut,
 )
-from app.services import resource_service, site_service
+from app.services import ml_service, resource_service, site_service, yield_service
 
 router = APIRouter(prefix="/sites", tags=["sites"])
 
@@ -63,6 +65,30 @@ def get_site_resource(
     site_id: uuid.UUID, user: CurrentUser, db: DbSession
 ) -> SiteResourceOut:
     return resource_service.get_site_resource(db, user, site_id)
+
+
+@router.get(
+    "/{site_id}/yield",
+    response_model=SiteYieldOut,
+    summary="Compute screening-level physics energy yield (AEP and capacity factor) for a site",
+    responses={**_401, **_404},
+)
+def get_site_yield(
+    site_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> SiteYieldOut:
+    return yield_service.get_site_yield(db, user, site_id)
+
+
+@router.get(
+    "/{site_id}/yield/ml",
+    response_model=SiteYieldMLOut,
+    summary="Compute ML-corrected screening energy yield (upper-range scenario) for a site",
+    responses={**_401, **_404},
+)
+def get_site_yield_ml(
+    site_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> SiteYieldMLOut:
+    return ml_service.get_site_yield_ml(db, user, site_id)
 
 
 @router.patch(
