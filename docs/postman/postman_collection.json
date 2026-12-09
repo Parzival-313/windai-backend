@@ -903,6 +903,62 @@
               }
             }
           ]
+        },
+        {
+          "name": "Get Site ML Yield",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sites/{{siteId}}/yield/ml",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sites",
+                "{{siteId}}",
+                "yield",
+                "ml"
+              ]
+            },
+            "description": "Computes physics and ML-corrected screening energy yield (upper-range scenario) for {{siteId}}, returning factor, clamped corrected CF/AEP, LOO-MAE range, extrapolation flag, model stats, caveat, and disclaimer."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns ML-corrected yield, range_cf, extrapolating flag, model stats, and disclaimer', () => {",
+                  "  pm.expect(b.site_id).to.eql(pm.environment.get('siteId'));",
+                  "  pm.expect(b.matched_reference).to.include.all.keys('code', 'name', 'state', 'distance_m');",
+                  "  pm.expect(b.turbine_class_id).to.be.a('string');",
+                  "  pm.expect(b.n_turbines).to.be.a('number');",
+                  "  pm.expect(b.rated_power_kw).to.be.a('number');",
+                  "  pm.expect(b.mean_ws_ms).to.be.a('number');",
+                  "  pm.expect(b.physics_aep_mwh).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.physics_cf).to.be.a('number').and.above(0).and.at.most(1);",
+                  "  pm.expect(b.factor).to.be.a('number').and.above(0);",
+                  "  pm.expect(b.corrected_aep_mwh).to.be.a('number').and.at.least(0);",
+                  "  pm.expect(b.corrected_cf).to.be.a('number').and.at.least(0).and.at.most(1);",
+                  "  pm.expect(b.range_cf).to.include.all.keys('low', 'high');",
+                  "  pm.expect(b.range_cf.low).to.be.at.least(0).and.at.most(b.corrected_cf);",
+                  "  pm.expect(b.range_cf.high).to.be.at.least(b.corrected_cf).and.at.most(1);",
+                  "  pm.expect(b.extrapolating).to.be.a('boolean');",
+                  "  pm.expect(b.model).to.include.all.keys('trained_on', 'loo_mae_cf', 'physics_mae_cf');",
+                  "  pm.expect(b.caveat).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
