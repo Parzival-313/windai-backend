@@ -34,7 +34,10 @@ x-app: &app
 
 services:
   db:
-    image: postgis/postgis:16-3.5
+    build:
+      context: .
+      dockerfile: Dockerfile.db
+    image: aeolus-db:16-3.5-pgvector
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-aeolus}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aeolus}

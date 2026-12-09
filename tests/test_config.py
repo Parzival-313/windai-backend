@@ -34,3 +34,8 @@ def test_missing_jwt_secret_rejected(monkeypatch):
 def test_plain_postgres_url_uses_psycopg_driver():
     s = _settings(database_url="postgresql://u:p@h:5432/d")
     assert s.database_url == "postgresql+psycopg://u:p@h:5432/d"
+
+
+def test_blank_gemini_api_key_normalizes_to_none():
+    s = _settings(gemini_api_key="   ")
+    assert s.gemini_api_key is None
