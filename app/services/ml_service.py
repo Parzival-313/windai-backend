@@ -85,11 +85,13 @@ def compute_site_yield_ml(
     site: Site,
     *,
     n_turbines_override: int | None = None,
+    turbine_class_id_override: str | None = None,
 ) -> SiteYieldMLOut:
     """Compute both physics and ML-corrected screening yield for a persisted `Site`."""
     lat, lon = site_service.point_lat_lon(site.center)
     resource = resource_service.get_resource_for_coords(lat, lon, site_id=site.id)
-    cls = turbine_service.get_class(db, site.turbine_class_id)
+    class_id = turbine_class_id_override or site.turbine_class_id
+    cls = turbine_service.get_class(db, class_id)
     n_turbines = len(site.turbines) if n_turbines_override is None else n_turbines_override
 
     phys = aep.compute_physics_yield(

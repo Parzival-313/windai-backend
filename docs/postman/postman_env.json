@@ -54,6 +54,30 @@
       "value": "Why is ML correction higher than physics yield in Bangladesh?",
       "type": "default",
       "enabled": true
+    },
+    {
+      "key": "rankMetric",
+      "value": "physics_cf",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "rankTurbineClass",
+      "value": "g36",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "whatIfCount",
+      "value": "20",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "whatIfTurbineClass",
+      "value": "g45",
+      "type": "default",
+      "enabled": true
     }
   ]
 }
