@@ -25,11 +25,13 @@ from app.schemas.sites import (
     TurbineOut,
 )
 from app.schemas.summary import SiteSummaryIn, SiteSummaryOut
+from app.schemas.what_if import SiteWhatIfOut, WhatIfIn
 from app.services import (
     ml_service,
     resource_service,
     site_service,
     summary_service,
+    what_if_service,
     yield_service,
 )
 
@@ -97,6 +99,31 @@ def get_site_yield_ml(
     site_id: uuid.UUID, user: CurrentUser, db: DbSession
 ) -> SiteYieldMLOut:
     return ml_service.get_site_yield_ml(db, user, site_id)
+
+
+@router.post(
+    "/{site_id}/what-if",
+    response_model=SiteWhatIfOut,
+    summary="Simulate a hypothetical turbine count (and optional class) without saving",
+    responses={
+        **_401,
+        404: {"description": "SITE_NOT_FOUND or TURBINE_CLASS_NOT_FOUND"},
+        **_422,
+    },
+)
+def simulate_site_what_if(
+    site_id: uuid.UUID,
+    body: WhatIfIn,
+    user: CurrentUser,
+    db: DbSession,
+) -> SiteWhatIfOut:
+    return what_if_service.simulate_site_what_if(
+        db,
+        user,
+        site_id,
+        count=body.count,
+        turbine_class_id=body.turbine_class_id,
+    )
 
 
 @router.post(

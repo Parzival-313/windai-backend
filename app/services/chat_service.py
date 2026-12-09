@@ -25,12 +25,15 @@ from app.models.site import Site
 from app.models.user import User
 from app.schemas.chat import ChatIn
 from app.schemas.docs import DocSearchHitOut
+from app.schemas.ranking import RankMetric
 from app.services import (
     ml_service,
     rag_service,
+    ranking_service,
     resource_service,
     site_service,
     turbine_service,
+    what_if_service,
     yield_service,
 )
 
@@ -50,9 +53,10 @@ SYSTEM_PROMPT = (
     "assessment tool for Bangladesh. Help the user with wind energy, turbines, site "
     "selection, and using the app. Be concise.\n"
     "You have tools (`list_sites`, `get_resource`, `get_yield`, `get_yield_ml`, "
-    "`list_turbine_classes`) to inspect the user's saved sites, wind resource, physics yield, "
-    "ML-corrected yield, and turbine classes. Always call the relevant tools instead of "
-    "inventing project numbers.\n"
+    "`list_turbine_classes`, `rank_bd_sites`, `simulate_what_if`) to inspect the user's "
+    "saved sites, wind resource, physics yield, ML-corrected yield, turbine classes, "
+    "Bangladesh reference site rankings, and non-mutating what-if turbine count scenarios. "
+    "Always call the relevant tools instead of inventing project numbers.\n"
     "When reporting energy yield or ML results:\n"
     "- Always state that the physics output is the lower, conservative screening estimate.\n"
     "- Always state that the ML-corrected output is an upper-range scenario learned from a "
@@ -147,6 +151,71 @@ CHAT_TOOLS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {},
                 "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "rank_bd_sites",
+            "description": (
+                "Rank all 10 Bangladesh screening reference sites by physics_cf, corrected_cf, "
+                "mean_ws_ms, physics_aep_mwh, or corrected_aep_mwh under a turbine class "
+                "(defaults to physics_cf and g36)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sort_by": {
+                        "type": "string",
+                        "enum": [
+                            "physics_cf",
+                            "corrected_cf",
+                            "mean_ws_ms",
+                            "physics_aep_mwh",
+                            "corrected_aep_mwh",
+                        ],
+                        "description": "Metric to rank Bangladesh sites by (descending).",
+                    },
+                    "turbine_class_id": {
+                        "type": "string",
+                        "description": "Turbine class id to evaluate (e.g. g36, g45, g62).",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "simulate_what_if",
+            "description": (
+                "Simulate a hypothetical turbine count (1-80) and optional turbine_class_id "
+                "override for an owned site without modifying the saved site layout."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "site_id": {
+                        "type": "string",
+                        "description": "UUID of the user's site.",
+                    },
+                    "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 80,
+                        "description": "Hypothetical number of turbines (1-80).",
+                    },
+                    "turbine_class_id": {
+                        "type": "string",
+                        "description": (
+                            "Optional turbine class id override "
+                            "(defaults to the site's saved class)."
+                        ),
+                    },
+                },
+                "required": ["site_id", "count"],
             },
         },
     },
@@ -306,6 +375,51 @@ def execute_tool(
                     for cls in classes
                 ],
             }
+
+        if name == "rank_bd_sites":
+            raw_sort = args.get("sort_by")
+            if raw_sort in (None, ""):
+                sort_by: RankMetric = ranking_service.DEFAULT_SORT_BY
+            elif isinstance(raw_sort, str) and raw_sort in ranking_service.VALID_RANK_METRICS:
+                sort_by = raw_sort  # type: ignore[assignment]
+            else:
+                return {
+                    "error": "INVALID_ARGUMENTS",
+                    "message": (
+                        "sort_by must be one of: "
+                        + ", ".join(sorted(ranking_service.VALID_RANK_METRICS))
+                    ),
+                }
+            raw_cls = args.get("turbine_class_id")
+            turbine_class_id = (
+                ranking_service.DEFAULT_TURBINE_CLASS_ID
+                if raw_cls in (None, "")
+                else str(raw_cls)
+            )
+            return ranking_service.rank_bangladesh_sites(
+                db, sort_by=sort_by, turbine_class_id=turbine_class_id
+            ).model_dump(mode="json")
+
+        if name == "simulate_what_if":
+            site_uuid, err = _resolve_site_id(args, default_site_id=default_site_id)
+            if err is not None:
+                return err
+            assert site_uuid is not None
+            raw_count = args.get("count")
+            if not isinstance(raw_count, int) or isinstance(raw_count, bool):
+                return {
+                    "error": "INVALID_ARGUMENTS",
+                    "message": "count must be an integer between 1 and 80.",
+                }
+            raw_cls = args.get("turbine_class_id")
+            turbine_class_id = None if raw_cls in (None, "") else str(raw_cls)
+            return what_if_service.simulate_site_what_if(
+                db,
+                owner,
+                site_uuid,
+                count=raw_count,
+                turbine_class_id=turbine_class_id,
+            ).model_dump(mode="json")
 
         if name in {"get_resource", "get_yield", "get_yield_ml"}:
             site_uuid, err = _resolve_site_id(args, default_site_id=default_site_id)

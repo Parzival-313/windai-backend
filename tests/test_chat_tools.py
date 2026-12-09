@@ -112,14 +112,21 @@ def test_tool_definitions_match_p5_spec():
         "get_yield",
         "get_yield_ml",
         "list_turbine_classes",
+        "rank_bd_sites",
+        "simulate_what_if",
     ]
     for tool in chat_service.CHAT_TOOLS:
         assert tool["type"] == "function"
         params = tool["function"]["parameters"]
         assert params["type"] == "object"
-        if tool["function"]["name"] in {"get_resource", "get_yield", "get_yield_ml"}:
+        tool_name = tool["function"]["name"]
+        if tool_name in {"get_resource", "get_yield", "get_yield_ml"}:
             assert params["required"] == ["site_id"]
             assert params["properties"]["site_id"]["type"] == "string"
+        elif tool_name == "simulate_what_if":
+            assert params["required"] == ["site_id", "count"]
+            assert params["properties"]["site_id"]["type"] == "string"
+            assert params["properties"]["count"]["type"] == "integer"
         else:
             assert params["required"] == []
 
@@ -514,3 +521,159 @@ def test_stream_chat_enforces_four_round_cap_and_mid_loop_fallback(
     ]
     assert "reasoning_effort" not in calls[2]
     assert all(s.closed for s in streams)
+
+
+# --- P8 stretch chat tools: rank_bd_sites & simulate_what_if --------------------------
+
+
+def test_execute_tool_p8_rank_bd_sites_and_simulate_what_if(db, admin_user):
+    other = User(email="other-p8-tool@example.com", password_hash="x")
+    db.add(other)
+    db.commit()
+
+    cox = site_service.create_site(
+        db,
+        admin_user,
+        SiteCreate(name="Cox's Bazar", lat=21.45, lon=91.98, radius=3000, count=10, model="g36"),
+    )
+    theirs = site_service.create_site(
+        db,
+        other,
+        SiteCreate(name="Foreign Site", lat=22.0, lon=91.5, radius=3000, count=10, model="g36"),
+    )
+
+    ranked_default = chat_service.execute_tool(db, admin_user, "rank_bd_sites", "{}")
+    assert ranked_default["count"] == 10
+    assert ranked_default["sort_by"] == "physics_cf"
+    assert ranked_default["turbine_class_id"] == "g36"
+    assert ranked_default["sites"][0]["code"] == "hatiya_island"
+    assert ranked_default["sites"][-1]["code"] == "sirajganj"
+    assert ranked_default["sites"][-1]["extrapolating"] is True
+    assert ranked_default["disclaimer"] == DEMO_DISCLAIMER
+
+    ranked_ws = chat_service.execute_tool(
+        db,
+        admin_user,
+        "rank_bd_sites",
+        {"sort_by": "mean_ws_ms", "turbine_class_id": "g45"},
+    )
+    assert ranked_ws["sort_by"] == "mean_ws_ms"
+    assert ranked_ws["turbine_class_id"] == "g45"
+    ws_vals = [s["mean_ws_ms"] for s in ranked_ws["sites"]]
+    assert ws_vals == sorted(ws_vals, reverse=True)
+
+    assert (
+        chat_service.execute_tool(db, admin_user, "rank_bd_sites", {"sort_by": "bad"})["error"]
+        == "INVALID_ARGUMENTS"
+    )
+    assert (
+        chat_service.execute_tool(
+            db, admin_user, "rank_bd_sites", {"turbine_class_id": "missing_cls"}
+        )["error"]
+        == "TURBINE_CLASS_NOT_FOUND"
+    )
+
+    sim = chat_service.execute_tool(
+        db,
+        admin_user,
+        "simulate_what_if",
+        {"count": 25, "turbine_class_id": "g62"},
+        default_site_id=cox.id,
+    )
+    assert sim["site_id"] == str(cox.id)
+    assert sim["baseline"]["n_turbines"] == 10
+    assert sim["baseline"]["turbine_class_id"] == "g36"
+    assert sim["scenario"]["n_turbines"] == 25
+    assert sim["scenario"]["turbine_class_id"] == "g62"
+    assert sim["disclaimer"] == DEMO_DISCLAIMER
+
+    # Saved site must remain untouched.
+    persisted = site_service.get_site(db, admin_user, cox.id)
+    assert persisted.turbine_count == 10
+    assert persisted.turbine_class_id == "g36"
+    assert len(persisted.turbines) == 10
+
+    # Owner scoping & argument checks on simulate_what_if.
+    assert (
+        chat_service.execute_tool(
+            db, admin_user, "simulate_what_if", {"site_id": str(theirs.id), "count": 20}
+        )["error"]
+        == "SITE_NOT_FOUND"
+    )
+    for bad_args in (
+        {"site_id": str(cox.id)},
+        {"site_id": str(cox.id), "count": True},
+        {"site_id": str(cox.id), "count": "20"},
+    ):
+        assert (
+            chat_service.execute_tool(db, admin_user, "simulate_what_if", bad_args)["error"]
+            == "INVALID_ARGUMENTS"
+        )
+    assert (
+        chat_service.execute_tool(
+            db, admin_user, "simulate_what_if", {"site_id": str(cox.id), "count": 999}
+        )["error"]
+        == "VALIDATION_ERROR"
+    )
+
+
+def test_sync_chat_invokes_p8_rank_and_what_if_tools(
+    client, db, admin_user, auth_headers, monkeypatch
+):
+    cox = site_service.create_site(
+        db,
+        admin_user,
+        SiteCreate(name="Cox's Bazar", lat=21.45, lon=91.98, radius=3000, count=10, model="g36"),
+    )
+
+    def handler(call_idx, call):
+        if call_idx == 0:
+            return [
+                _tool_delta_chunk(
+                    index=0,
+                    call_id="call_rank",
+                    name="rank_bd_sites",
+                    arguments=json.dumps({"sort_by": "physics_cf"}),
+                )
+            ]
+        if call_idx == 1:
+            return [
+                _tool_delta_chunk(
+                    index=0,
+                    call_id="call_whatif",
+                    name="simulate_what_if",
+                    arguments=json.dumps({"count": 20}),
+                )
+            ]
+        tool_msgs = [m for m in call["messages"] if m["role"] == "tool"]
+        assert len(tool_msgs) == 2
+        rank_res = json.loads(tool_msgs[0]["content"])
+        whatif_res = json.loads(tool_msgs[1]["content"])
+        assert rank_res["sites"][0]["code"] == "hatiya_island"
+        assert whatif_res["scenario"]["n_turbines"] == 20
+        assert whatif_res["disclaimer"] == DEMO_DISCLAIMER
+        return [
+            _text_chunk(
+                "Hatiya Island ranks #1; 20 turbines doubles physics and ML screening AEP "
+                "(demo screening data, not bankable)."
+            )
+        ]
+
+    completions = ScriptedSyncCompletions(handler)
+    monkeypatch.setattr(
+        chat_router,
+        "_client",
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=completions)),
+    )
+
+    r = client.post(
+        CHAT_URL,
+        json={
+            "site_id": str(cox.id),
+            "messages": [{"role": "user", "content": "Rank BD sites and test 20 turbines here."}],
+        },
+        headers=auth_headers,
+    )
+    assert r.status_code == 200
+    assert "Hatiya Island" in r.text
+    assert len(completions.calls) == 3

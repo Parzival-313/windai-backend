@@ -1239,6 +1239,125 @@
               }
             }
           ]
+        },
+        {
+          "name": "Rank Bangladesh Reference Sites",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reference-sites/rank?sort_by={{rankMetric}}&turbine_class_id={{rankTurbineClass}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reference-sites",
+                "rank"
+              ],
+              "query": [
+                {
+                  "key": "sort_by",
+                  "value": "{{rankMetric}}"
+                },
+                {
+                  "key": "turbine_class_id",
+                  "value": "{{rankTurbineClass}}"
+                }
+              ]
+            },
+            "description": "Ranks all 10 Bangladesh screening reference sites by {{rankMetric}} under {{rankTurbineClass}}, returning physics & ML-corrected yields, range_cf, extrapolating flag, model stats, caveat, and disclaimer."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns 10 ranked BD sites with ML metrics, extrapolation flag, and disclaimer', () => {",
+                  "  pm.expect(b.count).to.eql(10);",
+                  "  pm.expect(b.sort_by).to.eql(pm.environment.get('rankMetric'));",
+                  "  pm.expect(b.turbine_class_id).to.eql(pm.environment.get('rankTurbineClass'));",
+                  "  pm.expect(b.sites).to.be.an('array').with.lengthOf(10);",
+                  "  b.sites.forEach((s, idx) => {",
+                  "    pm.expect(s.rank).to.eql(idx + 1);",
+                  "    pm.expect(s).to.include.all.keys('code', 'name', 'state', 'physics_cf', 'corrected_cf', 'range_cf', 'extrapolating');",
+                  "  });",
+                  "  const siraj = b.sites.find((s) => s.code === 'sirajganj');",
+                  "  pm.expect(siraj).to.be.an('object');",
+                  "  pm.expect(siraj.extrapolating).to.eql(true);",
+                  "  pm.expect(b.model).to.include.all.keys('trained_on', 'loo_mae_cf', 'physics_mae_cf');",
+                  "  pm.expect(b.caveat).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Simulate Site What-If",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": {{whatIfCount}},\n  \"turbine_class_id\": \"{{whatIfTurbineClass}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sites/{{siteId}}/what-if",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sites",
+                "{{siteId}}",
+                "what-if"
+              ]
+            },
+            "description": "Simulates a hypothetical turbine count ({{whatIfCount}}) and optional turbine_class_id ({{whatIfTurbineClass}}) for {{siteId}} without modifying the saved site layout."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns baseline, scenario, delta, extrapolating, and disclaimer', () => {",
+                  "  pm.expect(b.site_id).to.eql(pm.environment.get('siteId'));",
+                  "  pm.expect(b.baseline).to.include.all.keys('turbine_class_id', 'n_turbines', 'rated_power_kw', 'installed_capacity_mw', 'physics_aep_mwh', 'physics_cf', 'corrected_aep_mwh', 'corrected_cf', 'range_cf');",
+                  "  pm.expect(b.scenario).to.include.all.keys('turbine_class_id', 'n_turbines', 'rated_power_kw', 'installed_capacity_mw', 'physics_aep_mwh', 'physics_cf', 'corrected_aep_mwh', 'corrected_cf', 'range_cf');",
+                  "  pm.expect(b.delta).to.include.all.keys('n_turbines', 'installed_capacity_mw', 'physics_aep_mwh', 'corrected_aep_mwh', 'physics_aep_pct_change', 'corrected_aep_pct_change');",
+                  "  pm.expect(b.extrapolating).to.be.a('boolean');",
+                  "  pm.expect(b.model).to.include.all.keys('trained_on', 'loo_mae_cf', 'physics_mae_cf');",
+                  "  pm.expect(b.caveat).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
