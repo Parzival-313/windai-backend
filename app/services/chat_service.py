@@ -11,7 +11,7 @@ import inspect
 import json
 import logging
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Sequence
 from functools import lru_cache
 from typing import Any
 
@@ -24,8 +24,10 @@ from app.db.session import get_sessionmaker
 from app.models.site import Site
 from app.models.user import User
 from app.schemas.chat import ChatIn
+from app.schemas.docs import DocSearchHitOut
 from app.services import (
     ml_service,
+    rag_service,
     resource_service,
     site_service,
     turbine_service,
@@ -174,24 +176,40 @@ def get_async_client() -> groq.AsyncGroq:
     return groq.AsyncGroq(api_key=_require_groq_key(), max_retries=0)
 
 
+def _latest_user_query(body: ChatIn) -> str:
+    for msg in reversed(body.messages):
+        if msg.role == "user" and msg.content.strip():
+            return msg.content
+    return ""
+
+
 def build_messages(
     body: ChatIn,
     *,
     active_site: Site | None = None,
+    rag_chunks: Sequence[DocSearchHitOut] | None = None,
 ) -> list[dict[str, Any]]:
     """Build the initial system + conversation messages list for Groq."""
-    system_content = SYSTEM_PROMPT
+    parts = [SYSTEM_PROMPT]
     if active_site is not None:
         lat, lon = site_service.point_lat_lon(active_site.center)
-        system_content = (
-            f"{SYSTEM_PROMPT}\n\n"
+        parts.append(
             f"Active site context: name='{active_site.name}', site_id='{active_site.id}', "
             f"lat={lat:.4f}, lon={lon:.4f}, turbine_class_id='{active_site.turbine_class_id}', "
             f"n_turbines_placed={len(active_site.turbines)}. "
             "If the user refers to 'this site' or asks about their current site, use this site_id."
         )
+    if rag_chunks:
+        formatted = "\n\n".join(
+            f"[{idx}] Source: {hit.source}\n{hit.content}"
+            for idx, hit in enumerate(rag_chunks, start=1)
+        )
+        parts.append(
+            "Relevant AEOLUS documentation (cite source filenames when answering methodology, "
+            f"site, or data-caveat questions):\n{formatted}"
+        )
     return [
-        {"role": "system", "content": system_content},
+        {"role": "system", "content": "\n\n".join(parts)},
         *({"role": m.role, "content": m.content} for m in body.messages),
     ]
 
@@ -537,7 +555,10 @@ def open_chat_text_stream(
     """Validate context, open round-0 Groq stream, and yield text chunks across tool rounds."""
     active_site = _resolve_active_site(db, user, body.site_id)
     groq_client = client if client is not None else get_client()
-    messages = build_messages(body, active_site=active_site)
+    rag_chunks = rag_service.retrieve_chat_context(
+        db, _latest_user_query(body), limit=rag_service.DEFAULT_TOP_K
+    )
+    messages = build_messages(body, active_site=active_site, rag_chunks=rag_chunks)
     default_site_id = active_site.id if active_site is not None else None
 
     model_idx, first, stream = _open_sync_stream(
@@ -604,7 +625,10 @@ async def open_chat_sse_stream(
     """Validate context, open round-0 async Groq stream, and yield SSE frames across tool rounds."""
     active_site = _resolve_active_site(db, user, body.site_id)
     groq_client = client if client is not None else get_async_client()
-    messages = build_messages(body, active_site=active_site)
+    rag_chunks = rag_service.retrieve_chat_context(
+        db, _latest_user_query(body), limit=rag_service.DEFAULT_TOP_K
+    )
+    messages = build_messages(body, active_site=active_site, rag_chunks=rag_chunks)
     default_site_id = active_site.id if active_site is not None else None
 
     model_idx, first, stream, raw_stream = await _open_async_stream(

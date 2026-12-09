@@ -32,6 +32,7 @@ os.environ["ADMIN_EMAIL"] = ""  # never bootstrap an admin from the developer's 
 os.environ["ADMIN_PASSWORD"] = ""
 os.environ["LOGIN_RATE_LIMIT"] = "5/minute"
 os.environ["GROQ_API_KEY"] = ""  # tests never call the real Groq API
+os.environ["GEMINI_API_KEY"] = ""  # tests never call the real Gemini API
 
 from app.core.config import get_settings  # noqa: E402
 

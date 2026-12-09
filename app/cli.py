@@ -3,6 +3,7 @@
     docker compose exec api python -m app.cli create-admin
     docker compose exec api python -m app.cli create-admin --reset-password
     docker compose exec api python -m app.cli seed-sites
+    docker compose exec api python -m app.cli ingest-docs
 
 `argparse` is the stdlib equivalent of Go's `flag` package (with subcommands).
 Passwords are only ever read interactively (`getpass`, no echo) — never from flags,
@@ -13,11 +14,12 @@ import argparse
 import getpass
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from app.core import security
 from app.core.errors import AppError
 from app.db.session import get_sessionmaker
-from app.services import auth_service, site_service
+from app.services import auth_service, rag_service, site_service
 
 Prompt = Callable[[str], str]
 
@@ -93,6 +95,21 @@ def seed_sites(*, out: Callable[[str], None] = print) -> int:
         return 0
 
 
+def ingest_docs_cmd(
+    *,
+    docs_dir: Path | None = None,
+    out: Callable[[str], None] = print,
+) -> int:
+    """Chunk, embed (Gemini 768-d), and ingest `rag_docs/*.md` into pgvector (`doc_chunks`)."""
+    with get_sessionmaker()() as db:
+        summary = rag_service.ingest_docs(db, docs_dir=docs_dir)
+    out(
+        f"Ingest complete: {summary.chunks_ingested} chunks ingested from "
+        f"{summary.files_processed} markdown files."
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="AEOLUS operator CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -106,6 +123,16 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "seed-sites", help="Seed the 10 Bangladesh reference sites for the admin (idempotent)"
     )
+
+    p_ingest = sub.add_parser(
+        "ingest-docs", help="Embed rag_docs/*.md into PostgreSQL pgvector (doc_chunks)"
+    )
+    p_ingest.add_argument(
+        "--dir",
+        type=Path,
+        default=None,
+        help="Optional directory of markdown files (defaults to rag_docs/)",
+    )
     return parser
 
 
@@ -116,6 +143,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return create_admin(reset_password=args.reset_password, email=args.email)
         if args.command == "seed-sites":
             return seed_sites()
+        if args.command == "ingest-docs":
+            return ingest_docs_cmd(docs_dir=args.dir)
     except AppError as exc:
         print(f"Error: {exc.message}", file=sys.stderr)
         return 1

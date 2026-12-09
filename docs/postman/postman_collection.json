@@ -1184,6 +1184,61 @@
               }
             }
           ]
+        },
+        {
+          "name": "Search RAG Documentation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/docs/search?q={{docsQuery}}&limit=4",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "docs",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{docsQuery}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "4"
+                }
+              ]
+            },
+            "description": "Searches ingested AEOLUS markdown documentation chunks via pgvector cosine similarity using Gemini 768-d embeddings (requires GEMINI_API_KEY and `python -m app.cli ingest-docs`)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns ranked RAG chunks with source, content, and score', () => {",
+                  "  pm.expect(b.query).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.count).to.be.a('number').and.at.most(4);",
+                  "  pm.expect(b.results).to.be.an('array').with.lengthOf(b.count);",
+                  "  if (b.results.length > 0) {",
+                  "    pm.expect(b.results[0]).to.include.all.keys('source', 'content', 'score');",
+                  "    pm.expect(b.results[0].source).to.be.a('string').and.match(/\\.md$/);",
+                  "    pm.expect(b.results[0].content).to.be.a('string').and.not.empty;",
+                  "    pm.expect(b.results[0].score).to.be.a('number');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
