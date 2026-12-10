@@ -25,6 +25,8 @@ dependencies = [
     "slowapi>=0.1.9",
     # Chat
     "groq>=1.0",  # LLM chat (Groq, OpenAI-style API)
+    # MCP server (Shadman, S2): FastMCP over Streamable HTTP at /mcp
+    "mcp>=2.3",
 ]
 # Science, ML and report libraries are added in the step that first needs them.
 

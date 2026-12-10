@@ -7,7 +7,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +20,7 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, request_id_var
 from app.core.rate_limit import limiter, rate_limit_exceeded_handler
 from app.db.session import get_sessionmaker
+from app.mcp_server import build_mcp_asgi_app
 from app.services import auth_service
 
 logger = logging.getLogger("app")
@@ -30,14 +31,19 @@ API_PREFIX = "/api/v1"
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Startup code goes before `yield`, shutdown code after it.
-    settings = get_settings()
-    logger.info("api starting", extra={"version": __version__, "env": settings.environment})
-    if settings.admin_email and settings.admin_password:
-        # First-start bootstrap. Migrations have already run (`alembic upgrade head`).
-        with get_sessionmaker()() as db:
-            auth_service.bootstrap_admin(db, settings)
-    yield
-    logger.info("api stopping")
+    # AsyncExitStack = a list of `defer`s: everything entered here is closed in reverse order
+    # when the app stops. FastAPI does not run the lifespan of the MCP app, so its session
+    # manager is started here ("Task group is not initialized" means this did not run).
+    async with AsyncExitStack() as stack:
+        settings = get_settings()
+        logger.info("api starting", extra={"version": __version__, "env": settings.environment})
+        if settings.admin_email and settings.admin_password:
+            # First-start bootstrap. Migrations have already run (`alembic upgrade head`).
+            with get_sessionmaker()() as db:
+                auth_service.bootstrap_admin(db, settings)
+        await stack.enter_async_context(app.state.mcp_session_manager.run())
+        yield
+        logger.info("api stopping")
 
 
 def create_app() -> FastAPI:
@@ -92,6 +98,12 @@ def create_app() -> FastAPI:
     app.include_router(sites.router, prefix=API_PREFIX)
     app.include_router(reference_sites.router, prefix=API_PREFIX)
     app.include_router(chat.router, prefix=API_PREFIX)
+
+    # MCP (Streamable HTTP) at exactly `/mcp`, outside API_PREFIX. The SDK app has one route;
+    # it is added to our router rather than mounted so `/mcp` matches without a redirect and
+    # unknown paths keep the API's JSON 404 shape. See app/mcp_server.py.
+    mcp_app, app.state.mcp_session_manager = build_mcp_asgi_app()
+    app.router.routes.extend(mcp_app.routes)
 
     return app
 

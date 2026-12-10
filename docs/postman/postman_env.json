@@ -48,6 +48,36 @@
       "value": "BD",
       "type": "default",
       "enabled": true
+    },
+    {
+      "key": "accessTokenExpiresAt",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "mcpProtocolVersion",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "mcpSiteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "coxBazarSiteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "sirajganjSiteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
     }
   ]
 }
