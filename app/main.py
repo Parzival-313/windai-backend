@@ -14,14 +14,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 
 from app import __version__
-from app.api.routers import auth, chat, health, reference_sites, sites, turbines
+from app.api.routers import auth, chat, docs, health, reference_sites, sites, turbines
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, request_id_var
 from app.core.rate_limit import limiter, rate_limit_exceeded_handler
 from app.db.session import get_sessionmaker
 from app.mcp_server import build_mcp_asgi_app
-from app.services import auth_service
+from app.services import auth_service, ml_service
 
 logger = logging.getLogger("app")
 
@@ -37,6 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with AsyncExitStack() as stack:
         settings = get_settings()
         logger.info("api starting", extra={"version": __version__, "env": settings.environment})
+        ml_service.load_ml_correction()
         if settings.admin_email and settings.admin_password:
             # First-start bootstrap. Migrations have already run (`alembic upgrade head`).
             with get_sessionmaker()() as db:
@@ -97,6 +98,7 @@ def create_app() -> FastAPI:
     app.include_router(turbines.router, prefix=API_PREFIX)
     app.include_router(sites.router, prefix=API_PREFIX)
     app.include_router(reference_sites.router, prefix=API_PREFIX)
+    app.include_router(docs.router, prefix=API_PREFIX)
     app.include_router(chat.router, prefix=API_PREFIX)
 
     # MCP (Streamable HTTP) at exactly `/mcp`, outside API_PREFIX. The SDK app has one route;

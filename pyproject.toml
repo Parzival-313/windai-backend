@@ -16,6 +16,7 @@ dependencies = [
     "alembic>=1.14",
     "geoalchemy2>=0.16",
     "shapely>=2.0", # Step 3: PostGIS points <-> lat/lon (geoalchemy2.shape)
+    "pgvector>=0.3",
     # Jobs
     "celery[redis]>=5.4",
     "redis>=5.2",
@@ -23,8 +24,9 @@ dependencies = [
     "pwdlib[argon2]>=0.2.1",
     "pyjwt>=2.10",
     "slowapi>=0.1.9",
-    # Chat
+    # Chat & RAG
     "groq>=1.0",  # LLM chat (Groq, OpenAI-style API)
+    "httpx>=0.28",  # Gemini embeddings REST API
     # MCP server (Shadman, S2): FastMCP over Streamable HTTP at /mcp
     "mcp>=2.3",
 ]
@@ -33,7 +35,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "httpx>=0.28",
     "ruff>=0.8",
 ]
 

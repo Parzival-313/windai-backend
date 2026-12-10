@@ -7,9 +7,12 @@ Turbines are addressed by label (`T01`) inside a site.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Response, status
+from fastapi import APIRouter, Body, Request, Response, status
 
 from app.api.deps import CurrentUser, DbSession
+from app.core.rate_limit import chat_limit, limiter
+from app.schemas.aep import SiteYieldOut
+from app.schemas.ml import SiteYieldMLOut
 from app.schemas.resource import SiteResourceOut
 from app.schemas.sites import (
     COUNT_MAX,
@@ -21,7 +24,16 @@ from app.schemas.sites import (
     TurbineMove,
     TurbineOut,
 )
-from app.services import resource_service, site_service
+from app.schemas.summary import SiteSummaryIn, SiteSummaryOut
+from app.schemas.what_if import SiteWhatIfOut, WhatIfIn
+from app.services import (
+    ml_service,
+    resource_service,
+    site_service,
+    summary_service,
+    what_if_service,
+    yield_service,
+)
 
 router = APIRouter(prefix="/sites", tags=["sites"])
 
@@ -63,6 +75,80 @@ def get_site_resource(
     site_id: uuid.UUID, user: CurrentUser, db: DbSession
 ) -> SiteResourceOut:
     return resource_service.get_site_resource(db, user, site_id)
+
+
+@router.get(
+    "/{site_id}/yield",
+    response_model=SiteYieldOut,
+    summary="Compute screening-level physics energy yield (AEP and capacity factor) for a site",
+    responses={**_401, **_404},
+)
+def get_site_yield(
+    site_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> SiteYieldOut:
+    return yield_service.get_site_yield(db, user, site_id)
+
+
+@router.get(
+    "/{site_id}/yield/ml",
+    response_model=SiteYieldMLOut,
+    summary="Compute ML-corrected screening energy yield (upper-range scenario) for a site",
+    responses={**_401, **_404},
+)
+def get_site_yield_ml(
+    site_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> SiteYieldMLOut:
+    return ml_service.get_site_yield_ml(db, user, site_id)
+
+
+@router.post(
+    "/{site_id}/what-if",
+    response_model=SiteWhatIfOut,
+    summary="Simulate a hypothetical turbine count (and optional class) without saving",
+    responses={
+        **_401,
+        404: {"description": "SITE_NOT_FOUND or TURBINE_CLASS_NOT_FOUND"},
+        **_422,
+    },
+)
+def simulate_site_what_if(
+    site_id: uuid.UUID,
+    body: WhatIfIn,
+    user: CurrentUser,
+    db: DbSession,
+) -> SiteWhatIfOut:
+    return what_if_service.simulate_site_what_if(
+        db,
+        user,
+        site_id,
+        count=body.count,
+        turbine_class_id=body.turbine_class_id,
+    )
+
+
+@router.post(
+    "/{site_id}/summary",
+    response_model=SiteSummaryOut,
+    summary="Generate an AI executive screening summary for a site (English or Bangla)",
+    responses={
+        **_401,
+        **_404,
+        **_422,
+        429: {"description": "Too many requests (RATE_LIMITED)"},
+        502: {"description": "Groq rejected the request, e.g. a wrong key (CHAT_UNAVAILABLE)"},
+        503: {"description": "No key configured, or every model is busy (CHAT_UNAVAILABLE)"},
+    },
+)
+@limiter.limit(chat_limit)
+def generate_site_summary(
+    request: Request,
+    site_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+    body: SiteSummaryIn | None = None,
+) -> SiteSummaryOut:
+    req = body if body is not None else SiteSummaryIn()
+    return summary_service.generate_site_summary(db, user, site_id, req.language)
 
 
 @router.patch(
