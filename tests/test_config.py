@@ -39,3 +39,43 @@ def test_plain_postgres_url_uses_psycopg_driver():
 def test_blank_gemini_api_key_normalizes_to_none():
     s = _settings(gemini_api_key="   ")
     assert s.gemini_api_key is None
+
+
+def test_groq_models_defaults_and_comma_parsing():
+    s_default = _settings()
+    assert s_default.groq_models == [
+        "openai/gpt-oss-120b",
+        "qwen/qwen3.8-27b",
+        "openai/gpt-oss-20b",
+    ]
+
+    s_custom = _settings(groq_models=" model-a , model-b ,, model-c ")
+    assert s_custom.groq_models == ["model-a", "model-b", "model-c"]
+
+    s_empty = _settings(groq_models="   ")
+    assert s_empty.groq_models == []
+
+
+def test_empty_groq_models_logs_startup_warning(monkeypatch, capsys):
+    import asyncio
+
+    from app.core.config import get_settings
+    from app.main import create_app, lifespan
+
+    monkeypatch.setenv("GROQ_MODELS", "")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_super_secret_should_not_appear")
+    get_settings.cache_clear()
+    try:
+        fresh_app = create_app()
+
+        async def _enter_and_exit():
+            async with lifespan(fresh_app):
+                pass
+
+        asyncio.run(_enter_and_exit())
+    finally:
+        get_settings.cache_clear()
+
+    out = capsys.readouterr().out
+    assert "GROQ_MODELS is empty" in out
+    assert "gsk_super_secret_should_not_appear" not in out

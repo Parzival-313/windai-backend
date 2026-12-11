@@ -16,9 +16,10 @@ from functools import lru_cache
 from typing import Any
 
 import groq
+import httpx
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import DEFAULT_GROQ_MODELS, get_settings
 from app.core.errors import AppError
 from app.db.session import get_sessionmaker
 from app.models.site import Site
@@ -39,12 +40,15 @@ from app.services import (
 
 logger = logging.getLogger(__name__)
 
-# Groq production models (console.groq.com/docs/models). First = preferred.
-MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
-# Only reasoning models accept reasoning_effort / include_reasoning (non-reasoning models 400).
+# Default Groq models (overridable via GROQ_MODELS env var). First = preferred.
+MODELS = list(DEFAULT_GROQ_MODELS)
+# Only reasoning models confirmed to accept reasoning_effort / include_reasoning with these values.
 REASONING_MODELS = {"openai/gpt-oss-120b"}
-# Status codes worth trying the next model for: rate limit / quota, overloaded, server error.
-RETRY_STATUS = {429, 498, 500, 502, 503}
+# Status codes worth skipping to the next model: missing/retired model, rate limit, server error.
+RETRY_STATUS = {404, 429, 498, 500, 502, 503}
+
+ALL_MODELS_FAILED_MESSAGE = "All AI models are unavailable right now. Try again in a minute."
+INTERRUPTED_TEXT_NOTICE = "\n\n[Response interrupted before completion. Please try again.]"
 
 MAX_TOOL_ROUNDS = 4
 
@@ -225,6 +229,64 @@ CHAT_TOOLS: list[dict[str, Any]] = [
 class ChatUnavailableError(AppError):
     status_code = 503
     code = "CHAT_UNAVAILABLE"
+
+
+class _RetryableStreamError(Exception):
+    """Internal signal for a retryable provider error seen in an SSE chunk before answer text."""
+
+
+def get_models() -> list[str]:
+    """Return configured Groq model IDs in fallback order."""
+    return list(get_settings().groq_models)
+
+
+def _error_detail_text(exc: groq.APIStatusError) -> str:
+    """Extract lowercase error code/message text from a Groq APIStatusError."""
+    parts: list[str] = []
+    if exc.message:
+        parts.append(str(exc.message))
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        err = body.get("error")
+        if isinstance(err, dict):
+            for key in ("code", "message", "type"):
+                val = err.get(key)
+                if val:
+                    parts.append(str(val))
+        for key in ("code", "message"):
+            val = body.get(key)
+            if val:
+                parts.append(str(val))
+    parts.append(str(exc))
+    return " ".join(parts).lower()
+
+
+def is_retryable_model_error(exc: Exception) -> bool:
+    """True when the error should skip to the next Groq model instead of failing the request."""
+    if isinstance(
+        exc,
+        (
+            _RetryableStreamError,
+            groq.APITimeoutError,
+            groq.APIConnectionError,
+            TimeoutError,
+            httpx.TimeoutException,
+        ),
+    ):
+        return True
+    if isinstance(exc, groq.APIStatusError):
+        if exc.status_code in RETRY_STATUS:
+            return True
+        if exc.status_code == 400:
+            detail = _error_detail_text(exc)
+            if any(
+                needle in detail
+                for needle in ("model_decommissioned", "model_not_found", "decommissioned")
+            ):
+                return True
+            if "model" in detail and ("not found" in detail or "does not exist" in detail):
+                return True
+    return False
 
 
 def _require_groq_key() -> str:
@@ -494,6 +556,8 @@ def _close_sync_stream(stream: Any) -> None:
 def stream_error_text(exc: Exception) -> str:
     if isinstance(exc, groq.APIStatusError):
         return f"Groq error {exc.status_code}: {exc.message}"
+    if isinstance(exc, (groq.APITimeoutError, TimeoutError, httpx.TimeoutException)):
+        return "AI provider timed out."
     if isinstance(exc, groq.APIConnectionError):
         return "Connection to AI provider lost."
     if isinstance(exc, ChatUnavailableError):
@@ -595,11 +659,15 @@ def _open_sync_stream(
     client: groq.Groq,
     messages: list[dict[str, Any]],
     *,
+    models: Sequence[str],
     start_model_idx: int,
+    failed_models: set[str],
     allow_tools: bool,
 ) -> tuple[int, Any, Iterator[Any]]:
-    for idx in range(start_model_idx, len(MODELS)):
-        model = MODELS[idx]
+    for idx in range(start_model_idx, len(models)):
+        model = models[idx]
+        if model in failed_models:
+            continue
         kwargs = _completion_kwargs(
             model,
             messages,
@@ -612,28 +680,40 @@ def _open_sync_stream(
             stream = iter(raw_stream)
             first = next(stream, None)
             return idx, first, stream
-        except groq.APIStatusError as exc:
+        except Exception as exc:
             _close_sync_stream(raw_stream)
-            if exc.status_code in RETRY_STATUS:
+            if is_retryable_model_error(exc):
+                failed_models.add(model)
+                logger.warning(
+                    "Groq model skipped",
+                    extra={
+                        "model": model,
+                        "status_code": getattr(exc, "status_code", None),
+                        "error_type": type(exc).__name__,
+                    },
+                )
                 continue
-            raise ChatUnavailableError(
-                f"Groq error {exc.status_code}: {exc.message}", status_code=502
-            ) from exc
-        except groq.APIConnectionError:
-            _close_sync_stream(raw_stream)
-            continue
-    raise ChatUnavailableError("All AI models are busy right now. Try again in a minute.")
+            if isinstance(exc, groq.APIStatusError):
+                raise ChatUnavailableError(
+                    f"Groq error {exc.status_code}: {exc.message}", status_code=502
+                ) from exc
+            raise
+    raise ChatUnavailableError(ALL_MODELS_FAILED_MESSAGE)
 
 
 async def _open_async_stream(
     client: groq.AsyncGroq,
     messages: list[dict[str, Any]],
     *,
+    models: Sequence[str],
     start_model_idx: int,
+    failed_models: set[str],
     allow_tools: bool,
 ) -> tuple[int, Any, AsyncIterator[Any], Any]:
-    for idx in range(start_model_idx, len(MODELS)):
-        model = MODELS[idx]
+    for idx in range(start_model_idx, len(models)):
+        model = models[idx]
+        if model in failed_models:
+            continue
         kwargs = _completion_kwargs(
             model,
             messages,
@@ -646,17 +726,25 @@ async def _open_async_stream(
             stream = aiter(raw_stream)
             first = await anext(stream, None)
             return idx, first, stream, raw_stream
-        except groq.APIStatusError as exc:
+        except Exception as exc:
             await close_stream(raw_stream)
-            if exc.status_code in RETRY_STATUS:
+            if is_retryable_model_error(exc):
+                failed_models.add(model)
+                logger.warning(
+                    "Groq model skipped",
+                    extra={
+                        "model": model,
+                        "status_code": getattr(exc, "status_code", None),
+                        "error_type": type(exc).__name__,
+                    },
+                )
                 continue
-            raise ChatUnavailableError(
-                f"Groq error {exc.status_code}: {exc.message}", status_code=502
-            ) from exc
-        except groq.APIConnectionError:
-            await close_stream(raw_stream)
-            continue
-    raise ChatUnavailableError("All AI models are busy right now. Try again in a minute.")
+            if isinstance(exc, groq.APIStatusError):
+                raise ChatUnavailableError(
+                    f"Groq error {exc.status_code}: {exc.message}", status_code=502
+                ) from exc
+            raise
+    raise ChatUnavailableError(ALL_MODELS_FAILED_MESSAGE)
 
 
 def open_chat_text_stream(
@@ -675,8 +763,15 @@ def open_chat_text_stream(
     messages = build_messages(body, active_site=active_site, rag_chunks=rag_chunks)
     default_site_id = active_site.id if active_site is not None else None
 
+    models = get_models()
+    failed_models: set[str] = set()
     model_idx, first, stream = _open_sync_stream(
-        groq_client, messages, start_model_idx=0, allow_tools=True
+        groq_client,
+        messages,
+        models=models,
+        start_model_idx=0,
+        failed_models=failed_models,
+        allow_tools=True,
     )
 
     def gen() -> Iterator[str]:
@@ -684,25 +779,74 @@ def open_chat_text_stream(
         current_first = first
         current_stream = stream
         rounds_executed = 0
+        answer_started = False
 
         while True:
             content_parts: list[str] = []
             pending_tool_calls: dict[int, dict[str, str]] = {}
+            allow_tools = rounds_executed < MAX_TOOL_ROUNDS
             try:
                 if current_first is not None:
                     text = delta_text(current_first)
                     if text:
+                        answer_started = True
                         yield text
                     _accumulate_chunk(current_first, content_parts, pending_tool_calls)
                 for chunk in current_stream:
                     text = delta_text(chunk)
                     if text:
+                        answer_started = True
                         yield text
                     _accumulate_chunk(chunk, content_parts, pending_tool_calls)
+            except Exception as exc:
+                if not answer_started and is_retryable_model_error(exc):
+                    _close_sync_stream(current_stream)
+                    current_stream = None
+                    failed_model = models[current_model_idx]
+                    failed_models.add(failed_model)
+                    logger.warning(
+                        "Groq model failed before answer text; trying next model",
+                        extra={
+                            "model": failed_model,
+                            "status_code": getattr(exc, "status_code", None),
+                            "error_type": type(exc).__name__,
+                        },
+                    )
+                    try:
+                        current_model_idx, current_first, current_stream = _open_sync_stream(
+                            groq_client,
+                            messages,
+                            models=models,
+                            start_model_idx=current_model_idx,
+                            failed_models=failed_models,
+                            allow_tools=allow_tools,
+                        )
+                    except Exception as fallback_exc:
+                        logger.warning(
+                            "chat fallback failed",
+                            extra={"error_type": type(fallback_exc).__name__},
+                        )
+                        yield stream_error_text(fallback_exc)
+                        return
+                    continue
+                logger.warning(
+                    "chat stream interrupted",
+                    extra={
+                        "model": models[current_model_idx],
+                        "error_type": type(exc).__name__,
+                        "answer_started": answer_started,
+                    },
+                )
+                yield INTERRUPTED_TEXT_NOTICE if answer_started else stream_error_text(exc)
+                return
             finally:
                 _close_sync_stream(current_stream)
 
             if not pending_tool_calls or rounds_executed >= MAX_TOOL_ROUNDS:
+                logger.info(
+                    "chat answered",
+                    extra={"model": models[current_model_idx], "endpoint": "chat"},
+                )
                 break
 
             tool_results: list[tuple[str, dict[str, Any]]] = []
@@ -719,14 +863,42 @@ def open_chat_text_stream(
             messages.extend(_build_tool_messages(content_parts, pending_tool_calls, tool_results))
             rounds_executed += 1
             allow_tools = rounds_executed < MAX_TOOL_ROUNDS
-            current_model_idx, current_first, current_stream = _open_sync_stream(
-                groq_client,
-                messages,
-                start_model_idx=current_model_idx,
-                allow_tools=allow_tools,
-            )
+            try:
+                current_model_idx, current_first, current_stream = _open_sync_stream(
+                    groq_client,
+                    messages,
+                    models=models,
+                    start_model_idx=current_model_idx,
+                    failed_models=failed_models,
+                    allow_tools=allow_tools,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "chat round fallback failed",
+                    extra={"error_type": type(exc).__name__, "answer_started": answer_started},
+                )
+                yield INTERRUPTED_TEXT_NOTICE if answer_started else stream_error_text(exc)
+                return
 
     return gen()
+
+
+def _sse_chunk_events(
+    chunk: Any,
+    content_parts: list[str],
+    pending_tool_calls: dict[int, dict[str, str]],
+    answer_started: bool,
+) -> tuple[list[str], bool]:
+    """Validate SSE chunk before answer text, emit events, accumulate state, and update flag."""
+    x_groq = getattr(chunk, "x_groq", None)
+    x_error = getattr(x_groq, "error", None) if x_groq is not None else None
+    if x_error and not answer_started:
+        raise _RetryableStreamError(str(x_error))
+    if getattr(chunk, "choices", None) and getattr(chunk.choices[0].delta, "content", None):
+        answer_started = True
+    events = list(chunk_events(chunk))
+    _accumulate_chunk(chunk, content_parts, pending_tool_calls)
+    return events, answer_started
 
 
 async def open_chat_sse_stream(
@@ -745,8 +917,15 @@ async def open_chat_sse_stream(
     messages = build_messages(body, active_site=active_site, rag_chunks=rag_chunks)
     default_site_id = active_site.id if active_site is not None else None
 
+    models = get_models()
+    failed_models: set[str] = set()
     model_idx, first, stream, raw_stream = await _open_async_stream(
-        groq_client, messages, start_model_idx=0, allow_tools=True
+        groq_client,
+        messages,
+        models=models,
+        start_model_idx=0,
+        failed_models=failed_models,
+        allow_tools=True,
     )
 
     async def gen() -> AsyncIterator[str]:
@@ -756,24 +935,66 @@ async def open_chat_sse_stream(
         current_raw = raw_stream
         rounds_executed = 0
         disconnected = False
+        answer_started = False
 
         try:
             while True:
                 content_parts: list[str] = []
                 pending_tool_calls: dict[int, dict[str, str]] = {}
+                allow_tools = rounds_executed < MAX_TOOL_ROUNDS
                 try:
                     if current_first is not None:
-                        for event in chunk_events(current_first):
+                        events, answer_started = _sse_chunk_events(
+                            current_first, content_parts, pending_tool_calls, answer_started
+                        )
+                        for event in events:
                             yield event
-                        _accumulate_chunk(current_first, content_parts, pending_tool_calls)
                     async for chunk in current_stream:
-                        for event in chunk_events(chunk):
+                        events, answer_started = _sse_chunk_events(
+                            chunk, content_parts, pending_tool_calls, answer_started
+                        )
+                        for event in events:
                             yield event
-                        _accumulate_chunk(chunk, content_parts, pending_tool_calls)
+                except asyncio.CancelledError:
+                    disconnected = True
+                    raise
+                except Exception as exc:
+                    if not answer_started and is_retryable_model_error(exc):
+                        await close_stream(current_raw)
+                        current_raw = None
+                        failed_model = models[current_model_idx]
+                        failed_models.add(failed_model)
+                        logger.warning(
+                            "Groq SSE model failed before answer text; trying next model",
+                            extra={
+                                "model": failed_model,
+                                "status_code": getattr(exc, "status_code", None),
+                                "error_type": type(exc).__name__,
+                            },
+                        )
+                        (
+                            current_model_idx,
+                            current_first,
+                            current_stream,
+                            current_raw,
+                        ) = await _open_async_stream(
+                            groq_client,
+                            messages,
+                            models=models,
+                            start_model_idx=current_model_idx,
+                            failed_models=failed_models,
+                            allow_tools=allow_tools,
+                        )
+                        continue
+                    raise
                 finally:
                     await close_stream(current_raw)
 
                 if not pending_tool_calls or rounds_executed >= MAX_TOOL_ROUNDS:
+                    logger.info(
+                        "chat answered",
+                        extra={"model": models[current_model_idx], "endpoint": "chat/stream"},
+                    )
                     break
 
                 tool_results: list[tuple[str, dict[str, Any]]] = []
@@ -801,15 +1022,30 @@ async def open_chat_sse_stream(
                 ) = await _open_async_stream(
                     groq_client,
                     messages,
+                    models=models,
                     start_model_idx=current_model_idx,
+                    failed_models=failed_models,
                     allow_tools=allow_tools,
                 )
         except asyncio.CancelledError:
             disconnected = True
             raise
         except Exception as exc:
-            logger.exception("chat stream failed", exc_info=exc)
-            yield sse_event("error", stream_error_text(exc))
+            logger.warning(
+                "chat SSE stream failed",
+                extra={
+                    "model": models[current_model_idx] if current_model_idx < len(models) else None,
+                    "error_type": type(exc).__name__,
+                    "answer_started": answer_started,
+                },
+            )
+            detail = stream_error_text(exc)
+            msg = (
+                f"Response interrupted before completion: {detail}"
+                if answer_started
+                else detail
+            )
+            yield sse_event("error", msg)
 
         if not disconnected:
             yield "data: [DONE]\n\n"

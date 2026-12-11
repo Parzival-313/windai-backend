@@ -37,6 +37,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with AsyncExitStack() as stack:
         settings = get_settings()
         logger.info("api starting", extra={"version": __version__, "env": settings.environment})
+        if not settings.groq_models:
+            logger.warning(
+                "GROQ_MODELS is empty (models=%s); chat and summary endpoints will return 503",
+                settings.groq_models,
+            )
         ml_service.load_ml_correction()
         if settings.admin_email and settings.admin_password:
             # First-start bootstrap. Migrations have already run (`alembic upgrade head`).

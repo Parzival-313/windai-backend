@@ -22,27 +22,43 @@ def _chunk(text: str | None, *, reasoning: str | None = None, x_error: str | Non
     return SimpleNamespace(choices=[SimpleNamespace(delta=delta)], x_groq=x_groq)
 
 
-def _status_error(status: int) -> groq.APIStatusError:
+def _status_error(
+    status: int, *, body: dict | None = None, message: str = "fake error"
+) -> groq.APIStatusError:
     response = httpx.Response(status, request=httpx.Request("POST", "https://groq.test"))
-    return groq.APIStatusError("fake error", response=response, body=None)
+    return groq.APIStatusError(message, response=response, body=body)
+
+
+def _timeout_error() -> groq.APITimeoutError:
+    return groq.APITimeoutError(request=httpx.Request("POST", "https://groq.test"))
 
 
 class FakeCompletions:
-    def __init__(self, fail: dict[str, int]):
-        self.fail = fail  # model -> HTTP status to raise
+    def __init__(
+        self,
+        fail: dict[str, int | Exception] | None = None,
+        responses: dict[str, list] | None = None,
+    ):
+        self.fail = fail or {}  # model -> HTTP status or Exception to raise
+        self.responses = responses or {}
         self.calls: list[dict] = []
 
     def create(self, *, model, messages, stream, **kwargs):
         self.calls.append({"model": model, "messages": messages, "stream": stream, **kwargs})
         if model in self.fail:
-            raise _status_error(self.fail[model])
-        return iter([_chunk(None), _chunk("Hi "), _chunk("there!")])
+            err = self.fail[model]
+            raise (_status_error(err) if isinstance(err, int) else err)
+        chunks = self.responses.get(model, [_chunk(None), _chunk("Hi "), _chunk("there!")])
+        return iter(chunks)
 
 
 @pytest.fixture
 def fake_groq(monkeypatch):
-    def install(fail: dict[str, int] | None = None) -> FakeCompletions:
-        completions = FakeCompletions(fail or {})
+    def install(
+        fail: dict[str, int | Exception] | None = None,
+        responses: dict[str, list] | None = None,
+    ) -> FakeCompletions:
+        completions = FakeCompletions(fail=fail, responses=responses)
         fake = SimpleNamespace(chat=SimpleNamespace(completions=completions))
         monkeypatch.setattr(chat_router, "_client", lambda: fake)
         return completions
@@ -72,19 +88,123 @@ def test_streams_reply_with_system_prompt(client, auth_headers, fake_groq):
     assert sent[1:] == [{"role": "user", "content": "hi"}]
 
 
-@pytest.mark.parametrize("status", [429, 503])
-def test_busy_model_falls_back(client, auth_headers, fake_groq, status):
-    completions = fake_groq(fail={chat_router.MODELS[0]: status})
+@pytest.mark.parametrize("status", [404, 429, 500, 502, 503])
+def test_busy_or_missing_model_falls_back(client, auth_headers, fake_groq, status):
+    completions = fake_groq(
+        fail={chat_router.MODELS[0]: status},
+        responses={chat_router.MODELS[1]: [_chunk("From second model")]},
+    )
+    r = client.post(URL, json=BODY, headers=auth_headers)
+    assert r.status_code == 200
+    assert r.text == "From second model"
+    assert [c["model"] for c in completions.calls] == chat_router.MODELS[:2]
+
+
+def test_400_decommissioned_model_falls_back_while_generic_400_fails_502(
+    client, auth_headers, fake_groq
+):
+    decomm_err = _status_error(
+        400,
+        body={"error": {"code": "model_decommissioned", "message": "Model retired"}},
+        message="model_decommissioned",
+    )
+    completions = fake_groq(fail={chat_router.MODELS[0]: decomm_err})
+    r = client.post(URL, json=BODY, headers=auth_headers)
+    assert r.status_code == 200
+    assert [c["model"] for c in completions.calls] == chat_router.MODELS[:2]
+
+    bad_req = _status_error(400, body={"error": {"code": "invalid_request", "message": "bad"}})
+    completions_bad = fake_groq(fail={chat_router.MODELS[0]: bad_req})
+    r_bad = client.post(URL, json=BODY, headers=auth_headers)
+    assert r_bad.status_code == 502
+    assert r_bad.json()["error"]["code"] == "CHAT_UNAVAILABLE"
+    assert len(completions_bad.calls) == 1
+
+
+def test_timeout_falls_back(client, auth_headers, fake_groq):
+    completions = fake_groq(fail={chat_router.MODELS[0]: _timeout_error()})
     r = client.post(URL, json=BODY, headers=auth_headers)
     assert r.status_code == 200
     assert [c["model"] for c in completions.calls] == chat_router.MODELS[:2]
 
 
-def test_all_busy_is_503(client, auth_headers, fake_groq):
-    fake_groq(fail={m: 503 for m in chat_router.MODELS})
+def test_sync_chat_mid_stream_after_tokens_does_not_mix_answers(client, auth_headers, monkeypatch):
+    calls: list[str] = []
+
+    def create(*, model, messages, stream, **kwargs):
+        calls.append(model)
+        def _iter():
+            yield _chunk("Partial answer.")
+            raise _timeout_error()
+        return _iter()
+
+    fake = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(chat_router, "_client", lambda: fake)
+    r = client.post(URL, json=BODY, headers=auth_headers)
+    assert r.status_code == 200
+    assert calls == [chat_router.MODELS[0]]
+    assert r.text.startswith("Partial answer.")
+    assert "interrupted" in r.text.lower()
+
+
+def test_all_models_fail_is_503(client, auth_headers, fake_groq):
+    fake_groq(
+        fail={
+            chat_router.MODELS[0]: 404,
+            chat_router.MODELS[1]: 429,
+            chat_router.MODELS[2]: _timeout_error(),
+        }
+    )
     r = client.post(URL, json=BODY, headers=auth_headers)
     assert r.status_code == 503
     assert r.json()["error"]["code"] == "CHAT_UNAVAILABLE"
+
+
+def test_custom_groq_models_env_and_empty_list(client, auth_headers, fake_groq, monkeypatch):
+    monkeypatch.setenv("GROQ_MODELS", "custom/m1, custom/m2")
+    get_settings.cache_clear()
+    try:
+        completions = fake_groq(
+            fail={"custom/m1": 404},
+            responses={"custom/m2": [_chunk("Answer from m2")]},
+        )
+        r = client.post(URL, json=BODY, headers=auth_headers)
+        assert r.status_code == 200
+        assert r.text == "Answer from m2"
+        assert [c["model"] for c in completions.calls] == ["custom/m1", "custom/m2"]
+
+        monkeypatch.setenv("GROQ_MODELS", "")
+        get_settings.cache_clear()
+        r_empty = client.post(URL, json=BODY, headers=auth_headers)
+        assert r_empty.status_code == 503
+        assert r_empty.json()["error"]["code"] == "CHAT_UNAVAILABLE"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_logs_answering_model_id_only_without_content(client, auth_headers, fake_groq, caplog):
+    import logging
+
+    fake_groq(
+        fail={chat_router.MODELS[0]: 404},
+        responses={chat_router.MODELS[1]: [_chunk("SECRET_REPLY_TEXT")]},
+    )
+    with caplog.at_level(logging.INFO, logger="app.services.chat_service"):
+        r = client.post(
+            URL,
+            json={"messages": [{"role": "user", "content": "SECRET_USER_PROMPT"}]},
+            headers=auth_headers,
+        )
+    assert r.status_code == 200
+    assert r.text == "SECRET_REPLY_TEXT"
+    answered = [rec for rec in caplog.records if rec.getMessage() == "chat answered"]
+    assert len(answered) == 1
+    assert getattr(answered[0], "model", None) == chat_router.MODELS[1]
+    all_log_text = " ".join(
+        f"{rec.getMessage()} {getattr(rec, 'model', '')}" for rec in caplog.records
+    )
+    assert "SECRET_USER_PROMPT" not in all_log_text
+    assert "SECRET_REPLY_TEXT" not in all_log_text
 
 
 def test_wrong_key_is_502_without_fallback(client, auth_headers, fake_groq):
@@ -125,9 +245,11 @@ class FakeAsyncStream:
 class FakeAsyncCompletions:
     def __init__(
         self,
-        fail: dict[str, int] | None = None,
+        fail: dict[str, int | Exception] | None = None,
         chunks: list | None = None,
         mid_error: Exception | None = None,
+        per_model_chunks: dict[str, list] | None = None,
+        per_model_mid_error: dict[str, Exception] | None = None,
     ):
         self.fail = fail or {}
         self.chunks = (
@@ -141,14 +263,19 @@ class FakeAsyncCompletions:
             ]
         )
         self.mid_error = mid_error
+        self.per_model_chunks = per_model_chunks or {}
+        self.per_model_mid_error = per_model_mid_error or {}
         self.calls: list[dict] = []
         self.streams: list[FakeAsyncStream] = []
 
     async def create(self, *, model, messages, stream, **kwargs):
         self.calls.append({"model": model, "messages": messages, "stream": stream, **kwargs})
         if model in self.fail:
-            raise _status_error(self.fail[model])
-        fake_stream = FakeAsyncStream(self.chunks, mid_error=self.mid_error)
+            err = self.fail[model]
+            raise (_status_error(err) if isinstance(err, int) else err)
+        model_chunks = self.per_model_chunks.get(model, self.chunks)
+        model_mid_error = self.per_model_mid_error.get(model, self.mid_error)
+        fake_stream = FakeAsyncStream(model_chunks, mid_error=model_mid_error)
         self.streams.append(fake_stream)
         return fake_stream
 
@@ -156,11 +283,19 @@ class FakeAsyncCompletions:
 @pytest.fixture
 def fake_async_groq(monkeypatch):
     def install(
-        fail: dict[str, int] | None = None,
+        fail: dict[str, int | Exception] | None = None,
         chunks: list | None = None,
         mid_error: Exception | None = None,
+        per_model_chunks: dict[str, list] | None = None,
+        per_model_mid_error: dict[str, Exception] | None = None,
     ) -> FakeAsyncCompletions:
-        completions = FakeAsyncCompletions(fail=fail, chunks=chunks, mid_error=mid_error)
+        completions = FakeAsyncCompletions(
+            fail=fail,
+            chunks=chunks,
+            mid_error=mid_error,
+            per_model_chunks=per_model_chunks,
+            per_model_mid_error=per_model_mid_error,
+        )
         fake = SimpleNamespace(chat=SimpleNamespace(completions=completions))
         monkeypatch.setattr(chat_router, "_async_client", lambda: fake)
         return completions
@@ -214,11 +349,18 @@ def test_stream_sse_thinking_tokens_and_headers(client, auth_headers, fake_async
     assert completions.streams[0].closed is True
 
 
-@pytest.mark.parametrize("status", [429, 503])
-def test_stream_busy_model_falls_back(client, auth_headers, fake_async_groq, status):
-    completions = fake_async_groq(fail={chat_router.MODELS[0]: status})
+@pytest.mark.parametrize("status", [404, 429, 500, 502, 503])
+def test_stream_busy_or_missing_model_falls_back(client, auth_headers, fake_async_groq, status):
+    completions = fake_async_groq(
+        fail={chat_router.MODELS[0]: status},
+        per_model_chunks={chat_router.MODELS[1]: [_chunk("Fallback SSE answer")]},
+    )
     r = client.post(STREAM_URL, json=BODY, headers=auth_headers)
     assert r.status_code == 200
+    assert _parse_sse(r.text) == [
+        {"type": "token", "text": "Fallback SSE answer"},
+        "[DONE]",
+    ]
     assert [c["model"] for c in completions.calls] == chat_router.MODELS[:2]
     assert completions.calls[0]["reasoning_effort"] == "low"
     assert completions.calls[0]["include_reasoning"] is True
@@ -226,11 +368,82 @@ def test_stream_busy_model_falls_back(client, auth_headers, fake_async_groq, sta
     assert "include_reasoning" not in completions.calls[1]
 
 
-def test_stream_all_busy_is_503(client, auth_headers, fake_async_groq):
-    fake_async_groq(fail={m: 503 for m in chat_router.MODELS})
+def test_stream_thinking_only_failure_falls_back_cleanly(client, auth_headers, fake_async_groq):
+    completions = fake_async_groq(
+        per_model_chunks={
+            chat_router.MODELS[0]: [_chunk(None, reasoning="Thinking before failure")],
+            chat_router.MODELS[1]: [_chunk("Clean answer from second model")],
+        },
+        per_model_mid_error={chat_router.MODELS[0]: _timeout_error()},
+    )
+    r = client.post(STREAM_URL, json=BODY, headers=auth_headers)
+    assert r.status_code == 200
+    events = _parse_sse(r.text)
+    assert events == [
+        {"type": "thinking", "text": "Thinking before failure"},
+        {"type": "token", "text": "Clean answer from second model"},
+        "[DONE]",
+    ]
+    assert [c["model"] for c in completions.calls] == chat_router.MODELS[:2]
+    assert all(s.closed for s in completions.streams)
+
+
+def test_stream_mid_stream_after_tokens_does_not_fallback_or_mix_answers(
+    client, auth_headers, fake_async_groq
+):
+    err = groq.APIConnectionError(request=httpx.Request("POST", "https://groq.test"))
+    completions = fake_async_groq(
+        per_model_chunks={
+            chat_router.MODELS[0]: [_chunk("Part 1"), _chunk("Part 2")],
+            chat_router.MODELS[1]: [_chunk("Should never mix")],
+        },
+        per_model_mid_error={chat_router.MODELS[0]: err},
+    )
+    r = client.post(STREAM_URL, json=BODY, headers=auth_headers)
+    assert r.status_code == 200
+    events = _parse_sse(r.text)
+    assert events[0] == {"type": "token", "text": "Part 1"}
+    assert events[1]["type"] == "error"
+    assert "interrupted" in events[1]["text"].lower()
+    assert events[2] == "[DONE]"
+    assert [c["model"] for c in completions.calls] == [chat_router.MODELS[0]]
+
+
+def test_stream_all_models_fail_is_503(client, auth_headers, fake_async_groq):
+    fake_async_groq(
+        fail={
+            chat_router.MODELS[0]: 404,
+            chat_router.MODELS[1]: 429,
+            chat_router.MODELS[2]: _timeout_error(),
+        }
+    )
     r = client.post(STREAM_URL, json=BODY, headers=auth_headers)
     assert r.status_code == 503
     assert r.json()["error"]["code"] == "CHAT_UNAVAILABLE"
+
+
+def test_stream_logs_answering_model_id_only(client, auth_headers, fake_async_groq, caplog):
+    import logging
+
+    fake_async_groq(
+        fail={chat_router.MODELS[0]: 404},
+        per_model_chunks={chat_router.MODELS[1]: [_chunk("SECRET_SSE_TEXT")]},
+    )
+    with caplog.at_level(logging.INFO, logger="app.services.chat_service"):
+        r = client.post(
+            STREAM_URL,
+            json={"messages": [{"role": "user", "content": "SECRET_SSE_PROMPT"}]},
+            headers=auth_headers,
+        )
+    assert r.status_code == 200
+    answered = [rec for rec in caplog.records if rec.getMessage() == "chat answered"]
+    assert len(answered) == 1
+    assert getattr(answered[0], "model", None) == chat_router.MODELS[1]
+    all_log_text = " ".join(
+        f"{rec.getMessage()} {getattr(rec, 'model', '')}" for rec in caplog.records
+    )
+    assert "SECRET_SSE_PROMPT" not in all_log_text
+    assert "SECRET_SSE_TEXT" not in all_log_text
 
 
 def test_stream_wrong_key_is_502_without_fallback(client, auth_headers, fake_async_groq):

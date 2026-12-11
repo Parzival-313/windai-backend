@@ -17,9 +17,15 @@ from app.services import chat_service, ml_service, site_service
 SITES_BASE = "/api/v1/sites"
 
 
-def _status_error(status: int) -> groq.APIStatusError:
+def _status_error(
+    status: int, *, body: dict | None = None, message: str = "fake error"
+) -> groq.APIStatusError:
     response = httpx.Response(status, request=httpx.Request("POST", "https://groq.test"))
-    return groq.APIStatusError("fake error", response=response, body=None)
+    return groq.APIStatusError(message, response=response, body=body)
+
+
+def _timeout_error() -> groq.APITimeoutError:
+    return groq.APITimeoutError(request=httpx.Request("POST", "https://groq.test"))
 
 
 def _connection_error() -> groq.APIConnectionError:
@@ -335,8 +341,8 @@ def test_summary_without_groq_key_is_503(client, auth_headers):
     assert r.json()["error"]["code"] == "CHAT_UNAVAILABLE"
 
 
-@pytest.mark.parametrize("status", [429, 503])
-def test_summary_busy_model_falls_back(client, auth_headers, fake_groq, status):
+@pytest.mark.parametrize("status", [404, 429, 500, 502, 503])
+def test_summary_busy_or_missing_model_falls_back(client, auth_headers, fake_groq, status):
     completions = fake_groq(fail={chat_service.MODELS[0]: _status_error(status)})
     site_id = _create_coxs_bazar_site(client, auth_headers)
 
@@ -349,6 +355,41 @@ def test_summary_busy_model_falls_back(client, auth_headers, fake_groq, status):
     body = r.json()
     assert body["model_used"] == chat_service.MODELS[1]
     assert [c["model"] for c in completions.calls] == chat_service.MODELS[:2]
+
+
+def test_summary_400_decommissioned_and_timeout_fall_back(
+    client, auth_headers, fake_groq, caplog
+):
+    import logging
+
+    decomm = _status_error(
+        400,
+        body={"error": {"code": "model_decommissioned", "message": "Model retired"}},
+        message="model_decommissioned",
+    )
+    completions = fake_groq(
+        fail={
+            chat_service.MODELS[0]: decomm,
+            chat_service.MODELS[1]: _timeout_error(),
+        },
+        default_text="SECRET_SUMMARY_TEXT",
+    )
+    site_id = _create_coxs_bazar_site(client, auth_headers)
+
+    with caplog.at_level(logging.INFO, logger="app.services.summary_service"):
+        r = client.post(
+            f"{SITES_BASE}/{site_id}/summary",
+            json={"language": "en"},
+            headers=auth_headers,
+        )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["model_used"] == chat_service.MODELS[2]
+    assert [c["model"] for c in completions.calls] == chat_service.MODELS
+    answered = [rec for rec in caplog.records if rec.getMessage() == "summary answered"]
+    assert len(answered) == 1
+    assert getattr(answered[0], "model", None) == chat_service.MODELS[2]
+    assert all("SECRET_SUMMARY_TEXT" not in rec.getMessage() for rec in caplog.records)
 
 
 def test_summary_connection_error_and_blank_content_fall_back(client, auth_headers, fake_groq):

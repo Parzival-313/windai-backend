@@ -99,6 +99,7 @@ Defined in `app/core/config.py` (`Settings`) and `.env.example`:
 | `LOGIN_RATE_LIMIT` | No | `5/minute` | Per client IP on `/auth/login` and `/auth/change-password`. |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | No | empty | Optional first-start admin bootstrap when `users` is empty; prefer `create-admin` CLI and remove password after. |
 | `GROQ_API_KEY` | Optional | empty | Missing -> API starts; `POST /chat`, `POST /chat/stream`, and `POST /sites/{id}/summary` return `503 CHAT_UNAVAILABLE`. |
+| `GROQ_MODELS` | No | `openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b` | Comma-separated Groq fallback model IDs; retired/404/busy/timeout models are skipped cleanly. Empty logs a startup warning and returns `503`. |
 | `CHAT_RATE_LIMIT` | No | `20/minute` | Per client IP on `/chat`, `/chat/stream`, and `/sites/{id}/summary`. |
 | `GEMINI_API_KEY` | Optional | empty | Missing -> API starts; `GET /docs/search` returns `503 RAG_UNAVAILABLE`; chat degrades gracefully by skipping RAG context. |
 | `CORS_ORIGINS` | Yes for browser | `http://localhost:5500,http://127.0.0.1:5500` | Comma-separated explicit origins (`*` is rejected). Set to `https://aeolusai.vercel.app` in prod. |
@@ -150,7 +151,7 @@ Defined in `app/core/config.py` (`Settings`) and `.env.example`:
 
 ### 4.3 Chat Tools, Model Fallback & Reusable Services (for MCP)
 
-- **Groq Fallback Order (`app/services/chat_service.py`):** `openai/gpt-oss-120b` → `llama-3.3-70b-versatile` → `llama-3.1-8b-instant` (retrying on HTTP `429`, `498`, `500`, `502`, `503`, or `APIConnectionError`; reasoning params only sent to `REASONING_MODELS`).
+- **Groq Fallback Order (`app/services/chat_service.py` & `GROQ_MODELS`):** Defaults to `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b` (overridable via comma-separated `GROQ_MODELS`), skipping to the next unfailed model on HTTP `404` (`model_not_found`), `400` (`model_decommissioned` / `model_not_found`), `429`, `498`, `500`, `502`, `503`, timeouts, and `APIConnectionError` without retrying a failed model twice in one request; reasoning params are only sent to `REASONING_MODELS` (`openai/gpt-oss-120b`). Thinking-only stream failures before answer text fall back transparently; mid-stream failures after answer text emit an interruption notice instead of mixing answers.
 - **Chat Tool Loop (`MAX_TOOL_ROUNDS = 4`):** 7 owner-scoped tools (`list_sites`, `get_resource`, `get_yield`, `get_yield_ml`, `list_turbine_classes`, `rank_bd_sites`, `simulate_what_if`), each executing inside a short-lived DB session (`execute_tool_in_new_session`) so request sessions are not held open across Groq streams. Top-4 RAG chunks from `rag_service.retrieve_chat_context` are injected with `Source: <filename>` into the system prompt (silently skipped if `GEMINI_API_KEY` is unset or `doc_chunks` is empty).
 - **Reusable Service Layer (`app/services/`):** Shadman's MCP server can call `site_service`, `turbine_service`, `resource_service`, `yield_service`, `ml_service`, `summary_service`, `rag_service`, `ranking_service`, and `what_if_service` directly without HTTP overhead.
 
