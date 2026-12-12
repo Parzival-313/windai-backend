@@ -12,6 +12,12 @@ from typing import Annotated
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+DEFAULT_GROQ_MODELS: tuple[str, ...] = (
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
@@ -36,6 +42,9 @@ class Settings(BaseSettings):
 
     # Chat (Groq). Optional: without a key only POST /chat fails (503).
     groq_api_key: SecretStr | None = None
+    groq_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: list(DEFAULT_GROQ_MODELS)
+    )
     chat_rate_limit: str = "20/minute"
 
     # RAG embeddings (Gemini). Optional: without a key /docs/search returns 503 and chat skips RAG.
@@ -57,6 +66,15 @@ class Settings(BaseSettings):
             value = [part.strip() for part in value.split(",") if part.strip()]
         if isinstance(value, list) and "*" in value:
             raise ValueError("CORS_ORIGINS must list explicit origins; '*' is not allowed")
+        return value
+
+    @field_validator("groq_models", mode="before")
+    @classmethod
+    def _split_groq_models(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        if isinstance(value, (list, tuple)):
+            return [str(part).strip() for part in value if str(part).strip()]
         return value
 
     @field_validator(

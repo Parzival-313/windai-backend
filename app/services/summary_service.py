@@ -26,7 +26,7 @@ from app.services import (
     turbine_service,
     yield_service,
 )
-from app.services.chat_service import MODELS, RETRY_STATUS, ChatUnavailableError
+from app.services.chat_service import ChatUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -150,8 +150,11 @@ def build_summary_messages(
 
 
 def _complete_summary(client: groq.Groq, messages: list[dict[str, str]]) -> tuple[str, str]:
-    """Call Groq synchronously across MODELS in fallback order and return (summary, model_used)."""
-    for model in MODELS:
+    """Call Groq synchronously across configured models in fallback order."""
+    failed_models: set[str] = set()
+    for model in chat_service.get_models():
+        if model in failed_models:
+            continue
         try:
             response = client.chat.completions.create(
                 model=model,
@@ -159,23 +162,34 @@ def _complete_summary(client: groq.Groq, messages: list[dict[str, str]]) -> tupl
                 stream=False,
                 temperature=0.2,
             )
-        except groq.APIStatusError as exc:
-            if exc.status_code in RETRY_STATUS:
+        except Exception as exc:
+            if chat_service.is_retryable_model_error(exc):
+                failed_models.add(model)
+                logger.warning(
+                    "Groq summary model skipped",
+                    extra={
+                        "model": model,
+                        "status_code": getattr(exc, "status_code", None),
+                        "error_type": type(exc).__name__,
+                    },
+                )
                 continue
-            raise ChatUnavailableError(
-                f"Groq error {exc.status_code}: {exc.message}", status_code=502
-            ) from exc
-        except groq.APIConnectionError:
-            continue
+            if isinstance(exc, groq.APIStatusError):
+                raise ChatUnavailableError(
+                    f"Groq error {exc.status_code}: {exc.message}", status_code=502
+                ) from exc
+            raise
 
         choices = getattr(response, "choices", None) or []
         message = getattr(choices[0], "message", None) if choices else None
         content = getattr(message, "content", None) if message is not None else None
         if isinstance(content, str) and content.strip():
+            logger.info("summary answered", extra={"model": model, "endpoint": "summary"})
             return content.strip(), model
+        failed_models.add(model)
         logger.warning("Groq model %s returned empty summary content; trying next model.", model)
 
-    raise ChatUnavailableError("All AI models are busy right now. Try again in a minute.")
+    raise ChatUnavailableError(chat_service.ALL_MODELS_FAILED_MESSAGE)
 
 
 def generate_site_summary(

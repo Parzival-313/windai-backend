@@ -677,3 +677,115 @@ def test_sync_chat_invokes_p8_rank_and_what_if_tools(
     assert r.status_code == 200
     assert "Hatiya Island" in r.text
     assert len(completions.calls) == 3
+
+
+def test_stream_chat_404_fallback_never_retries_dead_model_and_keeps_tool_loop(
+    client, db, admin_user, auth_headers, monkeypatch
+):
+    cox = site_service.create_site(
+        db,
+        admin_user,
+        SiteCreate(name="Cox's Bazar", lat=21.45, lon=91.98, radius=3000, count=10, model="g36"),
+    )
+    calls: list[dict] = []
+
+    async def create(*, model, messages, stream, **kwargs):
+        calls.append({"model": model, "messages": copy.deepcopy(messages), **kwargs})
+        # Round 0: model 0 streams thinking + tool call; round 1: model 0 gets 429,
+        # model 1 gets 404 (retired), model 2 finishes remaining tool rounds and answers.
+        if len(calls) == 2 and model == chat_service.MODELS[0]:
+            raise _status_error(429)
+        if model == chat_service.MODELS[1]:
+            raise _status_error(404)
+
+        tool_msgs = [m for m in messages if m["role"] == "tool"]
+        if len(tool_msgs) == 0:
+            return ScriptedAsyncStream(
+                [
+                    _tool_delta_chunk(
+                        index=0,
+                        call_id="call_res",
+                        name="get_resource",
+                        arguments=json.dumps({"site_id": str(cox.id)}),
+                        reasoning="Looking up wind resource",
+                    )
+                ]
+            )
+        if len(tool_msgs) == 1:
+            return ScriptedAsyncStream(
+                [
+                    _tool_delta_chunk(
+                        index=0,
+                        call_id="call_ml",
+                        name="get_yield_ml",
+                        arguments=json.dumps({"site_id": str(cox.id)}),
+                    )
+                ]
+            )
+        return ScriptedAsyncStream([_text_chunk("Cox's Bazar mean wind is 4.31 m/s.")])
+
+    monkeypatch.setattr(
+        chat_router,
+        "_async_client",
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))),
+    )
+
+    r = client.post(
+        STREAM_URL,
+        json={
+            "site_id": str(cox.id),
+            "messages": [{"role": "user", "content": "Give resource and ML yield"}],
+        },
+        headers=auth_headers,
+    )
+    assert r.status_code == 200
+    events = _parse_sse(r.text)
+    assert events == [
+        {"type": "thinking", "text": "Looking up wind resource"},
+        {"type": "token", "text": "Cox's Bazar mean wind is 4.31 m/s."},
+        "[DONE]",
+    ]
+    assert [c["model"] for c in calls] == [
+        chat_service.MODELS[0],  # round 0
+        chat_service.MODELS[0],  # round 1 -> 429
+        chat_service.MODELS[1],  # round 1 -> 404
+        chat_service.MODELS[2],  # round 1 -> tool_call 2
+        chat_service.MODELS[2],  # round 2 -> final answer (dead models never retried)
+    ]
+
+
+def test_stream_chat_all_models_fail_mid_loop_emits_friendly_sse_error(
+    client, db, admin_user, auth_headers, monkeypatch
+):
+    calls: list[str] = []
+
+    async def create(*, model, messages, stream, **kwargs):
+        calls.append(model)
+        if len(calls) == 1:
+            return ScriptedAsyncStream(
+                [_tool_delta_chunk(index=0, call_id="c1", name="list_sites", arguments="{}")]
+            )
+        raise _status_error(404)
+
+    monkeypatch.setattr(
+        chat_router,
+        "_async_client",
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))),
+    )
+
+    r = client.post(
+        STREAM_URL,
+        json={"messages": [{"role": "user", "content": "list sites"}]},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200
+    events = _parse_sse(r.text)
+    assert events[-1] == "[DONE]"
+    assert events[0]["type"] == "error"
+    assert "unavailable" in events[0]["text"].lower()
+    assert calls == [
+        chat_service.MODELS[0],
+        chat_service.MODELS[0],
+        chat_service.MODELS[1],
+        chat_service.MODELS[2],
+    ]
