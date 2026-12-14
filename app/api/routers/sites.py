@@ -7,11 +7,12 @@ Turbines are addressed by label (`T01`) inside a site.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Request, Response, status
+from fastapi import APIRouter, Body, Query, Request, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.rate_limit import chat_limit, limiter
 from app.schemas.aep import SiteYieldOut
+from app.schemas.forecast import ForecastHours, SiteForecastOut
 from app.schemas.ml import SiteYieldMLOut
 from app.schemas.resource import SiteResourceOut
 from app.schemas.sites import (
@@ -27,6 +28,7 @@ from app.schemas.sites import (
 from app.schemas.summary import SiteSummaryIn, SiteSummaryOut
 from app.schemas.what_if import SiteWhatIfOut, WhatIfIn
 from app.services import (
+    forecast_service,
     ml_service,
     resource_service,
     site_service,
@@ -99,6 +101,29 @@ def get_site_yield_ml(
     site_id: uuid.UUID, user: CurrentUser, db: DbSession
 ) -> SiteYieldMLOut:
     return ml_service.get_site_yield_ml(db, user, site_id)
+
+
+@router.get(
+    "/{site_id}/forecast",
+    response_model=SiteForecastOut,
+    summary="Get 24/48/72-hour Open-Meteo wind forecast and estimated turbine generation",
+    responses={
+        **_401,
+        **_404,
+        **_422,
+        503: {"description": "External weather provider unavailable (FORECAST_UNAVAILABLE)"},
+    },
+)
+def get_site_forecast(
+    site_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+    hours: Annotated[
+        ForecastHours,
+        Query(description="Forecast window in hours (24, 48, or 72)."),
+    ] = 24,
+) -> SiteForecastOut:
+    return forecast_service.get_site_forecast(db, user, site_id, hours=hours)
 
 
 @router.post(

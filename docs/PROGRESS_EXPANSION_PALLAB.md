@@ -10,8 +10,8 @@
 | **STEP 0** | Backend expansion plan and progress docs | `docs/expansion-plan-pallab-backend` | done |
 | **PB1** | LangGraph advisor with the Technical node | `feat/advisor-technical` | done |
 | **PB2** | Financial node | `feat/advisor-financial` | done |
-| **PB3** | Reporting node | `feat/advisor-reporting` | built, awaiting commit |
-| **PB4** | Wind forecast | `feat/wind-forecast` | not started |
+| **PB3** | Reporting node | `feat/advisor-reporting` | done |
+| **PB4** | Wind forecast | `feat/wind-forecast` | built, awaiting commit |
 
 ## Fixes made during testing
 
@@ -21,3 +21,5 @@
 - **PB2 (`tests/test_advisor_api.py`) — `test_advisor_financial_zero_turbines_gives_null_lcoe`:** `POST /api/v1/sites` uses `lat`, `lon`, and `model` (not `centerLat`/`centerLon`/`turbineClassId`), and `PUT /api/v1/sites/{site_id}/turbines` with `[]` clears turbines to 0. Updated the test payload and cleared turbines to test the 0-turbine LCOE-null case.
 - **PB3 (`app/reports/advisor_report.py`, `tests/test_advisor_reporting.py`) — Ruff `E501`:** Initial `uv run ruff check app tests scripts` failed with 9 `E501` line-length violations (`>100` chars: 2 in `advisor_report.py`, 7 in `test_advisor_reporting.py`). Wrapped the long string literals and assertions so ruff passes cleanly.
 - **PB3 (`tests/test_advisor_reporting.py`) — `test_advisor_report_omits_missing_and_failed_sections_without_placeholders`:** `monkeypatch.undo()` undid the `fake_groq` fixture's `advisor_router._client` patch as well as the `financial_service` patch, causing Case 3 to fail with `503 CHAT_UNAVAILABLE`. Scoped the per-case `financial_service` monkeypatches inside `with monkeypatch.context() as m:` so `fake_groq` remains active across all cases.
+- **PB4 (`app/services/forecast_service.py`, `tests/test_forecast_api.py`) — Ruff `E501` / `F401`:** Initial `uv run ruff check app tests scripts` failed with 1 `E501` line-length violation (`102 > 100` on a comment in `forecast_service.py`) and 1 unused `pytest` import (`F401`) in `test_forecast_api.py`. Wrapped the comment and removed the unused import.
+- **PB4 (`app/schemas/forecast.py`) — `ForecastHours` query string coercion:** `tests/test_forecast_api.py::test_forecast_24_48_72_hours_matches_power_curve_and_height_metadata` failed on `?hours=48` with `422 VALIDATION_ERROR` (`literal_error`) because Pydantic v2 `Literal[24, 48, 72]` does not coerce query string `"48"` to `int` on its own. Added `BeforeValidator(_coerce_query_int)` to `ForecastHours` in `app/schemas/forecast.py` so valid integer strings (`"24"`, `"48"`, `"72"`) coerce cleanly while invalid values still return `422 VALIDATION_ERROR` and OpenAPI keeps `enum: [24, 48, 72]`.

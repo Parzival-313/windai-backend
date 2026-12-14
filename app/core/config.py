@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     # RAG embeddings (Gemini). Optional: without a key /docs/search returns 503 and chat skips RAG.
     gemini_api_key: SecretStr | None = None
 
+    # External wind forecast (Open-Meteo). Optional overrides with safe free-tier defaults.
+    open_meteo_base_url: str = "https://api.open-meteo.com/v1/forecast"
+    open_meteo_timeout_seconds: float = Field(default=5.0, gt=0.0, le=30.0)
+    forecast_cache_ttl_seconds: int = Field(default=1800, ge=0, le=86400)
+    forecast_stale_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
+
     # Browser origins allowed to call the API. Comma-separated in the env file.
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
 

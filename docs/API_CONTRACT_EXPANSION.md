@@ -136,6 +136,77 @@ Partial per-site failures (e.g. unknown/other-user `site_id` or a per-site servi
 
 ---
 
+## 2. Site Wind Forecast — `GET /api/v1/sites/{site_id}/forecast` (PB4)
+
+- **Added in:** PB4 (`feat/wind-forecast`)
+- **Auth:** Required — `Authorization: Bearer <accessToken>` (`HTTPBearer` / `CurrentUser`). Missing/invalid token returns `401 NOT_AUTHENTICATED`.
+- **Ownership:** Owner-scoped (`404 SITE_NOT_FOUND` for unknown or another user's site).
+- **Isolation (v1):** Independent of `POST /api/v1/advisor`; not wired into the advisor graph in v1.
+- **Weather provider & attribution:** External Open-Meteo Weather Forecast API (`https://api.open-meteo.com/v1/forecast`, CC BY 4.0 non-commercial terms, `wind_speed_unit=ms`, `timezone=GMT`, `timeout=5.0s`), not a trained AEOLUS forecast model.
+
+### Path & Query Parameters
+
+| Parameter | Location | Type | Required | Default | Constraints / Notes |
+|---|---|---|---|---|---|
+| `site_id` | path | `string (uuid)` | Yes | — | Target site UUID |
+| `hours` | query | `integer` | No | `24` | Allowed values: `24`, `48`, `72` (`422 VALIDATION_ERROR` otherwise) |
+
+### Height Selection Rule (No Silent Vertical Shear Scaling)
+
+Open-Meteo's `/v1/forecast` hourly documentation provides wind speed & direction at **`10`, `80`, `120`, and `180` m** above ground (`wind_speed_{h}m`, `wind_direction_{h}m`). AEOLUS selects the nearest documented height (`wind_height_m`) without applying vertical wind-shear scaling:
+
+| Turbine Class | `hub_height_m` | Selected `wind_height_m` | `height_difference_m` (`wind - hub`) |
+|---|---|---|---|
+| `g36` | `90` | `80` | `-10.0` |
+| `g45` | `105` | `120` | `+15.0` |
+| `g62` | `125` | `120` | `-5.0` |
+
+### Response Body (`200 OK`, `SiteForecastOut`)
+
+| Field | Type | Description |
+|---|---|---|
+| `site_id` | `string (uuid)` | Site UUID |
+| `forecast_source` | `string` | Provider attribution (`Open-Meteo Weather Forecast API (CC BY 4.0, external weather model — not an AEOLUS trained model)`) |
+| `generated_at` | `string (date-time)` | UTC timestamp when the weather forecast payload was fetched |
+| `forecast_hours` | `24 \| 48 \| 72` | Requested forecast window in hours |
+| `wind_height_m` | `integer` | Open-Meteo height actually queried (`10`, `80`, `120`, or `180`) |
+| `hub_height_m` | `integer` | Site turbine class hub height in metres |
+| `height_difference_m` | `number` | `wind_height_m - hub_height_m` |
+| `turbine_class_id` | `string` | Site turbine class ID (e.g. `"g36"`) |
+| `n_turbines` | `integer` | Number of placed turbines on the site |
+| `rated_capacity_kw` | `number` | `n_turbines * cls.rated_kw` |
+| `assumptions` | `list[string]` | Explicit notes on height difference (no shear scaling), power-curve conversion, Open-Meteo CC BY 4.0 attribution, and stale-cache fallback if `stale=true` |
+| `series` | `list[ForecastPointOut]` | Hourly forecast points of length `forecast_hours` |
+| `total_estimated_energy_kwh` | `number` | Sum of `interval_energy_kwh` across `series` |
+| `estimated_capacity_factor` | `number \| null` | `total_estimated_energy_kwh / (rated_capacity_kw * len(series))`, or `null` when `rated_capacity_kw <= 0` (e.g. `0` turbines) |
+| `stale` | `boolean` | `false` on fresh provider fetch or fresh Redis cache hit; `true` when serving stale Redis cache after provider failure |
+| `disclaimer` | `string` | Always `"demo screening data, not bankable"` |
+
+#### `series[]` (`ForecastPointOut`)
+
+| Field | Type | Description |
+|---|---|---|
+| `timestamp` | `string` | UTC ISO-8601 timestamp (e.g. `"2026-12-15T00:00:00Z"`) |
+| `wind_speed_ms` | `number` | Forecast wind speed at `wind_height_m` in m/s |
+| `wind_direction_deg` | `number \| null` | Forecast wind direction at `wind_height_m` in degrees |
+| `estimated_power_kw` | `number` | `power_kw(cls, wind_speed_ms) * n_turbines` |
+| `interval_energy_kwh` | `number` | Expected 1-hour interval energy (`estimated_power_kw * 1 h`) |
+
+### Caching & Error Responses
+
+- **Redis cache:** Raw weather series cached by `(lat, lon, wind_height_m, hours)` with fresh TTL (`1800` s default) and stale fallback TTL (`86400` s default). If Open-Meteo fails and stale cache exists, returns `200 OK` with `stale: true` and the original `generated_at`. If Redis itself is unreachable, requests fall back directly to Open-Meteo without crashing.
+
+| HTTP Status | `error.code` | Cause |
+|---|---|---|
+| `401` | `NOT_AUTHENTICATED` | Missing or invalid Bearer access token |
+| `404` | `SITE_NOT_FOUND` | Unknown `site_id` or site owned by another user |
+| `422` | `VALIDATION_ERROR` | Invalid `site_id` UUID or `hours` not in `{24, 48, 72}` |
+| `422` | `FORECAST_MISSING_COORDINATES` | Site is missing valid WGS84 coordinates |
+| `422` | `FORECAST_MISSING_POWER_CURVE` | Site is missing a valid turbine class power curve |
+| `503` | `FORECAST_UNAVAILABLE` | Open-Meteo failed/timed out and no stale cache entry exists |
+
+---
+
 ## Operational Memory Logs (Render Free Tier)
 
 The API emits two JSON-lines stdlib memory logs (`msg: "process memory"`):
