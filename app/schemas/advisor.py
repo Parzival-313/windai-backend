@@ -1,12 +1,13 @@
 """Pydantic schemas for the LangGraph advisor endpoint (`POST /api/v1/advisor`)."""
 
 import uuid
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.ml import RangeCfOut
 from app.schemas.resource import DEMO_DISCLAIMER, MatchedReferenceOut
+from app.schemas.summary import SummaryLanguage
 
 MAX_QUESTION_LENGTH = 1000
 MAX_ADVISOR_SITES = 5
@@ -16,9 +17,19 @@ ML_FINANCIAL_CAVEAT = (
     "placeholder assumptions, not a prediction or bankable forecast."
 )
 
-AdvisorLanguage = Literal["en", "bn"]
+AdvisorLanguage = SummaryLanguage
 AdvisorActionKind = Literal["llm", "service", "node"]
 AdvisorActionStatus = Literal["completed", "failed", "skipped"]
+ReportSectionKey = Literal[
+    "site_overview",
+    "wind_resource",
+    "yield_comparison",
+    "financial",
+    "forecast",
+    "data_sources",
+    "limitations",
+    "disclaimer",
+]
 
 
 class FinancialAssumptionsOverride(BaseModel):
@@ -172,11 +183,24 @@ class AdvisorActionOut(BaseModel):
     duration_ms: float
 
 
+class AdvisorReportSectionOut(BaseModel):
+    key: ReportSectionKey
+    title: str
+    data: dict[str, Any]
+
+
+class AdvisorReportOut(BaseModel):
+    language: AdvisorLanguage
+    sections: list[AdvisorReportSectionOut]
+    disclaimer: str = DEMO_DISCLAIMER
+
+
 class AdvisorOut(BaseModel):
     answer: str
     language: AdvisorLanguage
     sites: list[AdvisorSiteOut]
     ranking: list[AdvisorRankingRowOut]
+    report: AdvisorReportOut
     actions: list[AdvisorActionOut]
     sources: list[str]
     disclaimer: str = DEMO_DISCLAIMER
