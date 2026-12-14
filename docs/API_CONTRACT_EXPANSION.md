@@ -15,15 +15,15 @@ All expansion endpoints follow the screening `snake_case` JSON convention and re
 
 ---
 
-## 1. LangGraph Advisor — `POST /api/v1/advisor` (PB1–PB2)
+## 1. LangGraph Advisor — `POST /api/v1/advisor` (PB1–PB3)
 
-- **Added in:** PB1 (`feat/advisor-technical`), extended in PB2 (`feat/advisor-financial`)
+- **Added in:** PB1 (`feat/advisor-technical`), extended in PB2 (`feat/advisor-financial`) and PB3 (`feat/advisor-reporting`)
 - **Auth:** Required — `Authorization: Bearer <accessToken>` (`HTTPBearer` / `CurrentUser`). Missing/invalid token returns `401 NOT_AUTHENTICATED`.
 - **Rate limit:** `CHAT_RATE_LIMIT` (default `20/minute` per IP, `429 RATE_LIMITED` with `Retry-After: 60`).
-- **Scope note (PB2):** This step delivers the **Technical**, **Financial**, and **Compare** nodes (`START -> understand -> technical -> financial -> compare -> answer`).
-  - `sites[].financial` is now populated (added in PB2).
-  - Top-level `report` does **not** exist yet (added in PB3).
-  - Existing `POST /api/v1/chat` and `POST /api/v1/chat/stream` remain unchanged.
+- **Scope note (PB3):** This step delivers the full advisor workflow (`START -> understand -> technical -> financial -> compare -> report`).
+  - `sites[].financial` is populated (PB2).
+  - Top-level `report` is now populated with deterministic structured sections and used as the sole input for the bilingual (`en`/`bn`) LLM narrative in `answer` (PB3).
+  - Existing `POST /api/v1/chat`, `POST /api/v1/chat/stream`, and `POST /api/v1/sites/{site_id}/summary` remain unchanged.
 
 ### Request Body (`AdvisorIn`, `application/json`, `additionalProperties: false`)
 
@@ -68,7 +68,8 @@ Example request (with `site_ids` and `assumptions` override):
 | `language` | `"en" \| "bn"` | Resolved output language. |
 | `sites` | `list[AdvisorSiteOut]` | Evaluated sites containing `technical` and `financial` blocks. |
 | `ranking` | `list[AdvisorRankingRowOut]` | Sites ranked descending by `physics_cf` (`sort_metric: "physics_cf"`). For a single site, returns 1 row (`rank: 1`, `total: 1`, `note: "single site, no comparison"`). |
-| `actions` | `list[AdvisorActionOut]` | Real calls/steps executed during the request (`kind`: `"llm" \| "service" \| "node"`, `status`: `"completed" \| "failed" \| "skipped"`, `summary`, `duration_ms`), including `financial.evaluate_site` / `financial.evaluate_sites`. |
+| `report` | `AdvisorReportOut` | Deterministic structured report (`language`, `sections[]`, `disclaimer`) built strictly from real fetched/calculated data. |
+| `actions` | `list[AdvisorActionOut]` | Real calls/steps executed during the request (`kind`: `"llm" \| "service" \| "node"`, `status`: `"completed" \| "failed" \| "skipped"`, `summary`, `duration_ms`), including `financial.evaluate_site`, `report.build_sections`, and `report.generate_narrative`. |
 | `sources` | `list[string]` | Deduplicated data/model source paths used (e.g. `app/data/reference_sites.json`, `app/physics/aep.py`, `app/data/ml_correction.json`, `app/data/financial_assumptions.json`). |
 | `disclaimer` | `string` | Always `"demo screening data, not bankable"`. |
 
@@ -106,6 +107,20 @@ Example request (with `site_ids` and `assumptions` override):
 - `ml_correction_factor`: `number`
 - `extrapolating`: `boolean`
 - `note`: `string | null` (`"single site, no comparison"` when exactly 1 site is evaluated, otherwise `null`)
+
+#### `report` (`AdvisorReportOut`)
+
+- `language`: `"en" | "bn"`
+- `sections`: `list[AdvisorReportSectionOut]` — ordered list of `{key, title, data}` objects. Sections are emitted **only** when their underlying data exists (no empty placeholders and no invented `P50`/`P75`/`P90`, `IRR`, or `DSCR`):
+  - `site_overview`: `{site_count, sites: [{site_id, name, turbine_class_id, n_turbines, rated_power_kw, capacity_mw, extrapolating}]}` (omitted if no sites evaluated)
+  - `wind_resource`: `{sites: [{site_id, name, mean_ws_ms, weibull_k, weibull_a, dominant_dir_deg, air_density, matched_reference}]}` (omitted if no resource data)
+  - `yield_comparison`: `{sites: [{site_id, name, extrapolating, physics, ml}], note, ranking?}` (omitted if no yield data)
+  - `financial`: `{currency: "BDT", assumption_label, ml_caveat, assumptions, sites: [{site_id, name, extrapolating, capacity_mw, physics, ml}]}` (omitted if no site has financial results)
+  - `forecast`: `{sites: [...]}` (omitted in v1 because PB4 forecast is independent of the advisor)
+  - `data_sources`: `{sources: [...]}` (omitted if `sources` is empty)
+  - `limitations`: `{items: [...], extrapolating_sites?: [...], failed_actions?: [{name, summary}]}` (always included)
+  - `disclaimer`: `{text: "demo screening data, not bankable"}` (always included)
+- `disclaimer`: `"demo screening data, not bankable"`
 
 ### Error Responses
 

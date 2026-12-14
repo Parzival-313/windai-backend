@@ -1,4 +1,4 @@
-"""PB1–PB2 tests: POST /api/v1/advisor with mocked Groq completions."""
+"""PB1–PB3 tests: POST /api/v1/advisor with mocked Groq completions."""
 
 import copy
 import json
@@ -141,9 +141,11 @@ def test_advisor_supplied_single_site_skips_understand_and_no_comparison(
 
     assert len(completions.calls) == 1
     assert rank_calls == []
-    assert "report" not in body
     assert body["language"] == "en"
     assert body["disclaimer"] == DEMO_DISCLAIMER
+    assert body["report"]["language"] == "en"
+    assert body["report"]["disclaimer"] == DEMO_DISCLAIMER
+    assert len(body["report"]["sections"]) >= 1
 
     assert len(body["sites"]) == 1
     site_block = body["sites"][0]
@@ -186,7 +188,8 @@ def test_advisor_supplied_single_site_skips_understand_and_no_comparison(
     assert action_statuses["technical.ml_yield"] == "completed"
     assert action_statuses["financial.evaluate_site"] == "completed"
     assert action_statuses["compare.rank_sites"] == "completed"
-    assert action_statuses["answer.generate"] == "completed"
+    assert action_statuses["report.build_sections"] == "completed"
+    assert action_statuses["report.generate_narrative"] == "completed"
     assert "understand.rank_bangladesh_sites" not in action_statuses
 
     # Also confirm Sirajganj flags extrapolating=True when evaluated directly.
@@ -271,7 +274,8 @@ def test_advisor_omitted_site_ids_uses_at_most_two_llm_calls(
     assert "understand.list_sites" in action_names
     assert "understand.select_sites" in action_names
     assert "compare.rank_sites" in action_names
-    assert "answer.generate" in action_names
+    assert "report.build_sections" in action_names
+    assert "report.generate_narrative" in action_names
     select_action = next(a for a in body["actions"] if a["name"] == "understand.select_sites")
     assert select_action["status"] == "completed"
 
@@ -491,7 +495,8 @@ def test_advisor_financial_overrides_and_both_scenarios(
     assert r.status_code == 200, r.text
     body = r.json()
     assert len(completions.calls) == 1
-    assert "report" not in body
+    assert body["report"]["disclaimer"] == DEMO_DISCLAIMER
+    assert len(body["report"]["sections"]) >= 1
 
     site_block = body["sites"][0]
     fin = site_block["financial"]

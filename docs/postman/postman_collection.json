@@ -1948,6 +1948,125 @@
               }
             }
           ]
+        },
+        {
+          "name": "Run Advisor (Reporting, English)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Generate a full technical and financial screening report for this site.\",\n  \"site_ids\": [\n    \"{{siteId}}\"\n  ],\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/advisor",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "advisor"
+              ]
+            },
+            "description": "Runs the LangGraph advisor with PB3 structured report sections and English narrative on {{siteId}}. Requires GROQ_API_KEY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns PB3 structured report sections without forecast or P50/P75/P90', () => {",
+                  "  pm.expect(b.report).to.be.an('object');",
+                  "  pm.expect(b.report.language).to.eql('en');",
+                  "  pm.expect(b.report.disclaimer).to.eql('demo screening data, not bankable');",
+                  "  const keys = b.report.sections.map(s => s.key);",
+                  "  pm.expect(keys).to.include.members(['site_overview', 'wind_resource', 'yield_comparison', 'financial', 'data_sources', 'limitations', 'disclaimer']);",
+                  "  pm.expect(keys).to.not.include('forecast');",
+                  "  const reportJson = JSON.stringify(b.report).toLowerCase();",
+                  "  pm.expect(reportJson).to.not.include('p50');",
+                  "  pm.expect(reportJson).to.not.include('p75');",
+                  "  pm.expect(reportJson).to.not.include('p90');",
+                  "  const buildAct = b.actions.find(a => a.name === 'report.build_sections');",
+                  "  const narrAct = b.actions.find(a => a.name === 'report.generate_narrative');",
+                  "  pm.expect(buildAct.status).to.eql('completed');",
+                  "  pm.expect(narrAct.status).to.eql('completed');",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Run Advisor (Reporting, Bangla)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"এই সাইটের বায়ু সম্পদ, উৎপাদন ও আর্থিক ফলাফলের রিপোর্ট বাংলায় দেখাও।\",\n  \"site_ids\": [\n    \"{{siteId}}\"\n  ],\n  \"language\": \"bn\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/advisor",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "advisor"
+              ]
+            },
+            "description": "Runs the LangGraph advisor with PB3 structured report sections and Bangla narrative on {{siteId}}. Requires GROQ_API_KEY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns PB3 Bangla narrative and structured report with disclaimer', () => {",
+                  "  pm.expect(b.language).to.eql('bn');",
+                  "  pm.expect(b.report).to.be.an('object');",
+                  "  pm.expect(b.report.language).to.eql('bn');",
+                  "  pm.expect(b.report.sections).to.be.an('array').and.not.empty;",
+                  "  pm.expect(b.report.disclaimer).to.eql('demo screening data, not bankable');",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

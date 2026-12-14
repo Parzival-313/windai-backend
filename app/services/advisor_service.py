@@ -1,10 +1,10 @@
 """LangGraph wind-farm advisor service (`POST /api/v1/advisor`).
 
 Implements a fixed LangGraph workflow
-(`START -> understand -> technical -> financial -> compare -> answer`)
+(`START -> understand -> technical -> financial -> compare -> report`)
 with at most 2 Groq LLM calls per request and deterministic Python nodes backed by existing
 screening services (`site_service`, `resource_service`, `yield_service`, `ml_service`,
-`financial_service`, `ranking_service`).
+`financial_service`, `ranking_service`) and deterministic report building (`advisor_report`).
 """
 
 import json
@@ -23,8 +23,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.memory import log_process_memory
 from app.models.user import User
+from app.reports import advisor_report
 from app.schemas.advisor import (
-    ASSUMPTION_LABEL,
     MAX_ADVISOR_SITES,
     AdvisorActionKind,
     AdvisorActionOut,
@@ -35,6 +35,7 @@ from app.schemas.advisor import (
     AdvisorOut,
     AdvisorPhysicsOut,
     AdvisorRankingRowOut,
+    AdvisorReportOut,
     AdvisorResourceOut,
     AdvisorSiteOut,
     AdvisorTechnicalOut,
@@ -104,6 +105,7 @@ class AdvisorState(TypedDict):
     ranking: list[dict[str, Any]]
     actions: list[dict[str, Any]]
     sources: list[str]
+    report: dict[str, Any]
     llm_calls: int
     answer: str
 
@@ -751,7 +753,7 @@ def _compare_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]
     return {"ranking": ranking_rows, "actions": actions}
 
 
-def _answer_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
+def _report_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
     rt = _runtime_from_config(config)
     client = rt["client"]
 
@@ -759,76 +761,53 @@ def _answer_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
     llm_calls = state["llm_calls"]
     language = state["resolved_language"]
 
-    if llm_calls >= MAX_LLM_CALLS:
-        raise RuntimeError("Advisor LLM call limit exceeded before answer step.")
-
-    t0 = time.perf_counter()
-    llm_calls += 1
-
-    language_instruction = (
-        "Write the response in clear, concise, professional English."
-        if language == "en"
-        else (
-            "Write the response in clear, natural, professional Bangla (বাংলা, Bengali script). "
-            "Keep all supplied numbers and engineering/currency units "
-            "(m/s, MWh, MW, kW, kg/m³, BDT, BDT/MWh) exact, "
-            "and convey every screening caveat and the non-bankable disclaimer in Bangla."
+    t_build = time.perf_counter()
+    report_out = advisor_report.build_advisor_report(
+        language=language,
+        sites=state["sites"],
+        ranking=state["ranking"],
+        actions=actions,
+        sources=state["sources"],
+    )
+    actions.append(
+        _action_dict(
+            "report.build_sections",
+            "node",
+            "completed",
+            f"Built {len(report_out.sections)} structured report section(s).",
+            _elapsed_ms(t_build),
         )
     )
-    system_prompt = (
-        "You are the technical and financial wind-farm screening advisor for AEOLUS (Bangladesh).\n"
-        "Strict rules:\n"
-        "- Explain ONLY the numbers, rankings, financial LCOE/NPV (BDT), assumptions, action "
-        "statuses, and caveats supplied in the JSON payload below. Never invent, convert, "
-        "calculate, or cite external numbers, IRR, or DSCR.\n"
-        "- Always present the physics figures (lower, conservative screening estimate) and the "
-        "ML-corrected figures (upper-range scenario learned from 30 US farms, not a prediction or "
-        "bankable forecast) side by side for both yield and financial metrics.\n"
-        "- Whenever financial results are present, state explicitly that they are built on "
-        f'"{ASSUMPTION_LABEL}" and clearly note the currency (BDT).\n'
-        "- Whenever any site has `extrapolating: true`, explicitly warn that its wind speed is "
-        "outside the US training range (extrapolating).\n"
-        "- If `failed_actions` is non-empty or `sites` is empty, clearly state what failed or was "
-        "unavailable and never fill gaps with guessed numbers.\n"
-        f'- Always include the disclaimer "{DEMO_DISCLAIMER}".\n'
-        f"- {language_instruction}"
-    )
 
-    failed_actions = [a for a in actions if a["status"] == "failed"]
-    payload = {
-        "question": state["question"],
-        "language": language,
-        "intent": state["intent"],
-        "sites": state["sites"],
-        "ranking": state["ranking"],
-        "failed_actions": failed_actions,
-        "sources": state["sources"],
-        "disclaimer": DEMO_DISCLAIMER,
-    }
-    user_prompt = (
-        "Explain the fetched screening results strictly from this JSON data:\n"
-        f"{json.dumps(payload, indent=2, ensure_ascii=False)}"
+    if llm_calls >= MAX_LLM_CALLS:
+        raise RuntimeError("Advisor LLM call limit exceeded before report step.")
+
+    t_llm = time.perf_counter()
+    llm_calls += 1
+    messages = advisor_report.build_narrative_messages(
+        question=state["question"],
+        intent=state["intent"],
+        language=language,
+        report=report_out,
     )
 
     answer_text, model_used = _complete_groq(
         client,
-        [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
+        messages,
         max_tokens=ANSWER_MAX_TOKENS,
         temperature=0.2,
     )
     actions.append(
         _action_dict(
-            "answer.generate",
+            "report.generate_narrative",
             "llm",
             "completed",
-            f"Generated {language} technical explanation via {model_used}.",
-            _elapsed_ms(t0),
+            f"Generated {language} report narrative via {model_used}.",
+            _elapsed_ms(t_llm),
         )
     )
     return {
+        "report": report_out.model_dump(mode="json"),
         "answer": answer_text,
         "actions": actions,
         "llm_calls": llm_calls,
@@ -842,14 +821,14 @@ def _compiled_advisor_graph() -> Any:
     builder.add_node("technical", _technical_node)
     builder.add_node("financial", _financial_node)
     builder.add_node("compare", _compare_node)
-    builder.add_node("answer", _answer_node)
+    builder.add_node("report", _report_node)
 
     builder.add_edge(START, "understand")
     builder.add_edge("understand", "technical")
     builder.add_edge("technical", "financial")
     builder.add_edge("financial", "compare")
-    builder.add_edge("compare", "answer")
-    builder.add_edge("answer", END)
+    builder.add_edge("compare", "report")
+    builder.add_edge("report", END)
     return builder.compile()
 
 
@@ -860,7 +839,7 @@ def run_advisor(
     *,
     client: groq.Groq | None = None,
 ) -> AdvisorOut:
-    """Execute the LangGraph technical and financial advisor workflow."""
+    """Execute the LangGraph technical, financial, and reporting advisor workflow."""
     groq_client = client if client is not None else chat_service.get_client()
 
     initial_state: AdvisorState = {
@@ -881,6 +860,7 @@ def run_advisor(
         "ranking": [],
         "actions": [],
         "sources": [],
+        "report": {},
         "llm_calls": 0,
         "answer": "",
     }
@@ -906,6 +886,7 @@ def run_advisor(
         language=final_state["resolved_language"],
         sites=[AdvisorSiteOut.model_validate(s) for s in final_state["sites"]],
         ranking=[AdvisorRankingRowOut.model_validate(r) for r in final_state["ranking"]],
+        report=AdvisorReportOut.model_validate(final_state["report"]),
         actions=[AdvisorActionOut.model_validate(a) for a in final_state["actions"]],
         sources=final_state["sources"],
         disclaimer=DEMO_DISCLAIMER,
