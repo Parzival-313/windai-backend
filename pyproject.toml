@@ -29,6 +29,7 @@ dependencies = [
     "httpx>=0.28",  # Gemini embeddings REST API
     # MCP server (Shadman, S2): FastMCP over Streamable HTTP at /mcp
     "mcp>=2.3",
+    "langgraph>=1.3.3",
 ]
 # Science, ML and report libraries are added in the step that first needs them.
 
