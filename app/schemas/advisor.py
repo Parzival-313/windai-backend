@@ -10,10 +10,61 @@ from app.schemas.resource import DEMO_DISCLAIMER, MatchedReferenceOut
 
 MAX_QUESTION_LENGTH = 1000
 MAX_ADVISOR_SITES = 5
+ASSUMPTION_LABEL = "illustrative assumption, not Bangladesh market data"
+ML_FINANCIAL_CAVEAT = (
+    "ML-based financial figures are an upper-range screening scenario built on "
+    "placeholder assumptions, not a prediction or bankable forecast."
+)
 
 AdvisorLanguage = Literal["en", "bn"]
 AdvisorActionKind = Literal["llm", "service", "node"]
 AdvisorActionStatus = Literal["completed", "failed", "skipped"]
+
+
+class FinancialAssumptionsOverride(BaseModel):
+    """Optional per-request financial overrides (illustrative BDT screening inputs)."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    capex_bdt_per_mw: float | None = Field(default=None, gt=0.0, le=2_000_000_000.0)
+    fixed_opex_bdt_per_mw_year: float | None = Field(default=None, ge=0.0, le=500_000_000.0)
+    variable_opex_bdt_per_mwh: float | None = Field(default=None, ge=0.0, le=500_000.0)
+    tariff_bdt_per_mwh: float | None = Field(default=None, ge=0.0, le=500_000.0)
+    discount_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    project_life_years: int | None = Field(default=None, ge=1, le=40)
+    degradation_per_year: float | None = Field(default=None, ge=0.0, le=0.05)
+
+
+class FinancialAssumptions(BaseModel):
+    """Resolved financial screening assumptions used for LCOE and NPV calculations."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    capex_bdt_per_mw: float = Field(gt=0.0, le=2_000_000_000.0)
+    fixed_opex_bdt_per_mw_year: float = Field(ge=0.0, le=500_000_000.0)
+    variable_opex_bdt_per_mwh: float = Field(ge=0.0, le=500_000.0)
+    tariff_bdt_per_mwh: float = Field(ge=0.0, le=500_000.0)
+    discount_rate: float = Field(ge=0.0, le=1.0)
+    project_life_years: int = Field(ge=1, le=40)
+    degradation_per_year: float = Field(ge=0.0, le=0.05)
+
+
+class FinancialScenarioOut(BaseModel):
+    lcoe_bdt_per_mwh: float | None
+    npv_bdt: float
+    lcoe_note: str | None = None
+    scenario_label: str
+
+
+class AdvisorFinancialOut(BaseModel):
+    currency: Literal["BDT"] = "BDT"
+    capacity_mw: float
+    physics: FinancialScenarioOut
+    ml: FinancialScenarioOut
+    assumptions: FinancialAssumptions
+    assumption_label: str = ASSUMPTION_LABEL
+    ml_caveat: str = ML_FINANCIAL_CAVEAT
+    disclaimer: str = DEMO_DISCLAIMER
 
 
 class AdvisorIn(BaseModel):
@@ -32,6 +83,13 @@ class AdvisorIn(BaseModel):
     language: AdvisorLanguage | None = Field(
         default=None,
         description="Optional response language override ('en' or 'bn').",
+    )
+    assumptions: FinancialAssumptionsOverride | None = Field(
+        default=None,
+        description=(
+            "Optional validated financial assumption overrides "
+            "(illustrative BDT screening inputs)."
+        ),
     )
 
     @field_validator("question")
@@ -88,6 +146,7 @@ class AdvisorSiteOut(BaseModel):
     name: str
     extrapolating: bool
     technical: AdvisorTechnicalOut
+    financial: AdvisorFinancialOut | None = None
 
 
 class AdvisorRankingRowOut(BaseModel):

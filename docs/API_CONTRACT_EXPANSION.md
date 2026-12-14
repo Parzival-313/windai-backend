@@ -15,13 +15,13 @@ All expansion endpoints follow the screening `snake_case` JSON convention and re
 
 ---
 
-## 1. LangGraph Advisor — `POST /api/v1/advisor` (PB1)
+## 1. LangGraph Advisor — `POST /api/v1/advisor` (PB1–PB2)
 
-- **Added in:** PB1 (`feat/advisor-technical`)
+- **Added in:** PB1 (`feat/advisor-technical`), extended in PB2 (`feat/advisor-financial`)
 - **Auth:** Required — `Authorization: Bearer <accessToken>` (`HTTPBearer` / `CurrentUser`). Missing/invalid token returns `401 NOT_AUTHENTICATED`.
 - **Rate limit:** `CHAT_RATE_LIMIT` (default `20/minute` per IP, `429 RATE_LIMITED` with `Retry-After: 60`).
-- **Scope note (PB1):** This step delivers the **Technical** and **Compare** nodes only.
-  - `sites[].financial` does **not** exist yet (added in PB2).
+- **Scope note (PB2):** This step delivers the **Technical**, **Financial**, and **Compare** nodes (`START -> understand -> technical -> financial -> compare -> answer`).
+  - `sites[].financial` is now populated (added in PB2).
   - Top-level `report` does **not** exist yet (added in PB3).
   - Existing `POST /api/v1/chat` and `POST /api/v1/chat/stream` remain unchanged.
 
@@ -32,13 +32,31 @@ All expansion endpoints follow the screening `snake_case` JSON convention and re
 | `question` | `string` | Yes | Stripped non-empty, `minLength: 1`, `maxLength: 1000`. Blank-only strings fail `422 VALIDATION_ERROR`. |
 | `site_ids` | `list[uuid] \| null` | No | Up to `5` site UUIDs (`maxItems: 5`). Duplicates are deduplicated preserving order; `[]` is treated as `null`. If provided, LLM call #1 (site selection) is **skipped** (`understand.select_sites` has `status: "skipped"`). |
 | `language` | `"en" \| "bn" \| null` | No | Optional response language override. When omitted, detected from the question (Bangla script → `"bn"`, otherwise `"en"`). |
+| `assumptions` | `FinancialAssumptionsOverride \| null` | No | Optional partial overrides (`additionalProperties: false`). Any omitted field falls back to `app/data/financial_assumptions.json`. |
 
-Example request (with `site_ids`):
+#### `assumptions` (`FinancialAssumptionsOverride`, all fields optional)
+
+| Field | Type | Bounds | Default (`app/data/financial_assumptions.json`) |
+|---|---|---|---|
+| `capex_bdt_per_mw` | `number \| null` | `> 0`, `<= 2000000000` | `180000000.0` |
+| `fixed_opex_bdt_per_mw_year` | `number \| null` | `>= 0`, `<= 500000000` | `4500000.0` |
+| `variable_opex_bdt_per_mwh` | `number \| null` | `>= 0`, `<= 500000` | `0.0` |
+| `tariff_bdt_per_mwh` | `number \| null` | `>= 0`, `<= 500000` | `12000.0` |
+| `discount_rate` | `number \| null` | `>= 0`, `<= 1` | `0.1` |
+| `project_life_years` | `integer \| null` | `>= 1`, `<= 40` | `20` |
+| `degradation_per_year` | `number \| null` | `>= 0`, `<= 0.05` | `0.005` |
+
+All defaults are labelled `"illustrative assumption, not Bangladesh market data"`.
+
+Example request (with `site_ids` and `assumptions` override):
 ```json
 {
-  "question": "Summarize the technical wind resource and physics vs ML yield for this site.",
+  "question": "Summarize the technical wind resource, physics vs ML yield, and LCOE/NPV for this site.",
   "site_ids": ["11111111-1111-1111-1111-111111111111"],
-  "language": "en"
+  "language": "en",
+  "assumptions": {
+    "tariff_bdt_per_mwh": 14000
+  }
 }
 ```
 
@@ -48,10 +66,10 @@ Example request (with `site_ids`):
 |---|---|---|
 | `answer` | `string` | Grounded LLM explanation generated strictly from fetched/calculated numbers and caveats (at most 2 LLM calls per request). |
 | `language` | `"en" \| "bn"` | Resolved output language. |
-| `sites` | `list[AdvisorSiteOut]` | Evaluated sites (`technical` block only in PB1; no `financial` key). |
+| `sites` | `list[AdvisorSiteOut]` | Evaluated sites containing `technical` and `financial` blocks. |
 | `ranking` | `list[AdvisorRankingRowOut]` | Sites ranked descending by `physics_cf` (`sort_metric: "physics_cf"`). For a single site, returns 1 row (`rank: 1`, `total: 1`, `note: "single site, no comparison"`). |
-| `actions` | `list[AdvisorActionOut]` | Real calls/steps executed during the request (`kind`: `"llm" \| "service" \| "node"`, `status`: `"completed" \| "failed" \| "skipped"`, `summary`, `duration_ms`). |
-| `sources` | `list[string]` | Deduplicated data/model source paths used (e.g. `app/data/reference_sites.json`, `app/physics/aep.py`, `app/data/ml_correction.json`). |
+| `actions` | `list[AdvisorActionOut]` | Real calls/steps executed during the request (`kind`: `"llm" \| "service" \| "node"`, `status`: `"completed" \| "failed" \| "skipped"`, `summary`, `duration_ms`), including `financial.evaluate_site` / `financial.evaluate_sites`. |
+| `sources` | `list[string]` | Deduplicated data/model source paths used (e.g. `app/data/reference_sites.json`, `app/physics/aep.py`, `app/data/ml_correction.json`, `app/data/financial_assumptions.json`). |
 | `disclaimer` | `string` | Always `"demo screening data, not bankable"`. |
 
 #### `sites[]` (`AdvisorSiteOut`)
@@ -63,6 +81,16 @@ Example request (with `site_ids`):
   - `resource` (`AdvisorResourceOut`): `mean_ws_ms`, `weibull_k`, `weibull_a`, `dominant_dir_deg`, `air_density`, `matched_reference` (`{code, name, state, distance_m}`)
   - `physics` (`AdvisorPhysicsOut`): `aep_mwh`, `capacity_factor`, `turbine_class_id`, `n_turbines`, `rated_power_kw`
   - `ml` (`AdvisorMLOut`): `aep_mwh`, `capacity_factor`, `correction_factor`, `range_cf` (`{low, high}`), `caveat`
+- `financial` (`AdvisorFinancialOut | null`):
+  - `currency`: `"BDT"`
+  - `capacity_mw`: `number` (`(n_turbines * rated_power_kw) / 1000.0`)
+  - `physics` (`FinancialScenarioOut`): `lcoe_bdt_per_mwh` (`number | null`), `npv_bdt` (`number`), `lcoe_note` (`string | null`), `scenario_label` (`"conservative physics screening estimate"`)
+  - `ml` (`FinancialScenarioOut`): `lcoe_bdt_per_mwh` (`number | null`), `npv_bdt` (`number`), `lcoe_note` (`string | null`), `scenario_label` (`"ML upper-range scenario (not a prediction)"`)
+  - `assumptions` (`FinancialAssumptions`): echoed resolved 7 inputs used in the calculation
+  - `assumption_label`: `"illustrative assumption, not Bangladesh market data"`
+  - `ml_caveat`: `"ML-based financial figures are an upper-range screening scenario built on placeholder assumptions, not a prediction or bankable forecast."`
+  - `disclaimer`: `"demo screening data, not bankable"`
+  - Note: If `aep_mwh <= 0` (e.g. `0` turbines), `lcoe_bdt_per_mwh` is `null` with an explanatory `lcoe_note`. No IRR or DSCR is included.
 
 #### `ranking[]` (`AdvisorRankingRowOut`)
 

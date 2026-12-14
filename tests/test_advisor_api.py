@@ -1,4 +1,4 @@
-"""PB1 tests: POST /api/v1/advisor with mocked Groq completions."""
+"""PB1–PB2 tests: POST /api/v1/advisor with mocked Groq completions."""
 
 import copy
 import json
@@ -12,11 +12,12 @@ from fastapi.testclient import TestClient
 
 from app.api.routers import advisor as advisor_router
 from app.main import create_app
-from app.schemas.advisor import AdvisorOut
+from app.schemas.advisor import ASSUMPTION_LABEL, AdvisorOut
 from app.schemas.resource import DEMO_DISCLAIMER
 from app.services import (
     advisor_service,
     chat_service,
+    financial_service,
     ml_service,
     ranking_service,
     site_service,
@@ -149,11 +150,23 @@ def test_advisor_supplied_single_site_skips_understand_and_no_comparison(
     assert site_block["site_id"] == str(cox.id)
     assert site_block["name"] == "Cox's Bazar"
     assert site_block["extrapolating"] is False
-    assert "financial" not in site_block
     assert set(site_block["technical"]) == {"resource", "physics", "ml"}
     assert site_block["technical"]["physics"]["aep_mwh"] > 0
     assert site_block["technical"]["ml"]["aep_mwh"] > 0
     assert site_block["technical"]["ml"]["correction_factor"] > 1.0
+
+    fin = site_block["financial"]
+    assert fin is not None
+    assert fin["currency"] == "BDT"
+    assert fin["capacity_mw"] > 0
+    assert fin["assumption_label"] == ASSUMPTION_LABEL
+    assert fin["disclaimer"] == DEMO_DISCLAIMER
+    assert fin["physics"]["lcoe_bdt_per_mwh"] > 0
+    assert fin["ml"]["lcoe_bdt_per_mwh"] > 0
+    assert isinstance(fin["physics"]["npv_bdt"], float)
+    assert isinstance(fin["ml"]["npv_bdt"], float)
+    assert fin["assumptions"]["project_life_years"] == 20
+    assert "app/data/financial_assumptions.json" in body["sources"]
 
     assert len(body["ranking"]) == 1
     row = body["ranking"][0]
@@ -171,6 +184,7 @@ def test_advisor_supplied_single_site_skips_understand_and_no_comparison(
     assert action_statuses["technical.resource"] == "completed"
     assert action_statuses["technical.physics_yield"] == "completed"
     assert action_statuses["technical.ml_yield"] == "completed"
+    assert action_statuses["financial.evaluate_site"] == "completed"
     assert action_statuses["compare.rank_sites"] == "completed"
     assert action_statuses["answer.generate"] == "completed"
     assert "understand.rank_bangladesh_sites" not in action_statuses
@@ -453,3 +467,149 @@ def test_advisor_openapi_registered_and_chat_unchanged(app):
     assert "/api/v1/chat" in paths
     assert "/api/v1/chat/stream" in paths
     assert AdvisorOut.model_fields["disclaimer"].default == DEMO_DISCLAIMER
+
+
+def test_advisor_financial_overrides_and_both_scenarios(
+    client, auth_headers, bd_sites, fake_groq
+):
+    completions = fake_groq()
+    cox = bd_sites["Cox's Bazar"]
+    overrides = {
+        "tariff_bdt_per_mwh": 15000.0,
+        "discount_rate": 0.0,
+        "project_life_years": 15,
+    }
+    r = client.post(
+        URL,
+        json={
+            "question": "Evaluate Cox's Bazar financials with 15,000 BDT/MWh tariff.",
+            "site_ids": [str(cox.id)],
+            "assumptions": overrides,
+        },
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(completions.calls) == 1
+    assert "report" not in body
+
+    site_block = body["sites"][0]
+    fin = site_block["financial"]
+    assert fin["assumptions"]["tariff_bdt_per_mwh"] == 15000.0
+    assert fin["assumptions"]["discount_rate"] == 0.0
+    assert fin["assumptions"]["project_life_years"] == 15
+    assert fin["assumptions"]["capex_bdt_per_mw"] == 180_000_000.0
+
+    expected = financial_service.evaluate_site_financials(
+        physics_aep_mwh=site_block["technical"]["physics"]["aep_mwh"],
+        ml_aep_mwh=site_block["technical"]["ml"]["aep_mwh"],
+        n_turbines=site_block["technical"]["physics"]["n_turbines"],
+        rated_power_kw=site_block["technical"]["physics"]["rated_power_kw"],
+        overrides=financial_service.FinancialAssumptionsOverride(**overrides),
+    )
+    assert fin["physics"] == expected.physics.model_dump(mode="json")
+    assert fin["ml"] == expected.ml.model_dump(mode="json")
+    assert "irr" not in json.dumps(fin).lower()
+    assert "dscr" not in json.dumps(fin).lower()
+
+
+@pytest.mark.parametrize(
+    "bad_assumptions",
+    [
+        {"capex_bdt_per_mw": 0},
+        {"capex_bdt_per_mw": -1000},
+        {"fixed_opex_bdt_per_mw_year": -1},
+        {"variable_opex_bdt_per_mwh": -5},
+        {"tariff_bdt_per_mwh": -1},
+        {"discount_rate": -0.01},
+        {"discount_rate": 1.01},
+        {"project_life_years": 0},
+        {"project_life_years": 41},
+        {"degradation_per_year": -0.001},
+        {"degradation_per_year": 0.051},
+        {"irr_target": 0.12},
+    ],
+)
+def test_advisor_financial_override_bounds_validation(
+    client, auth_headers, fake_groq, bad_assumptions
+):
+    fake_groq()
+    r = client.post(
+        URL,
+        json={"question": "Check financial bounds.", "assumptions": bad_assumptions},
+        headers=auth_headers,
+    )
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_advisor_financial_partial_failure_records_failed_action(
+    client, auth_headers, bd_sites, fake_groq, monkeypatch
+):
+    cox = bd_sites["Cox's Bazar"]
+    teknaf = bd_sites["Teknaf"]
+    fake_groq()
+
+    real_eval = financial_service.evaluate_site_financials
+    calls = {"count": 0}
+
+    def flaky_financial(**kwargs):
+        calls["count"] += 1
+        if calls["count"] == 2:
+            raise RuntimeError("simulated financial error")
+        return real_eval(**kwargs)
+
+    monkeypatch.setattr(financial_service, "evaluate_site_financials", flaky_financial)
+
+    r = client.post(
+        URL,
+        json={
+            "question": "Compare Cox's Bazar and Teknaf financially.",
+            "site_ids": [str(cox.id), str(teknaf.id)],
+        },
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["sites"]) == 2
+    assert body["sites"][0]["financial"] is not None
+    assert body["sites"][1]["financial"] is None
+    fin_actions = [a for a in body["actions"] if a["name"] == "financial.evaluate_site"]
+    assert [a["status"] for a in fin_actions] == ["completed", "failed"]
+
+
+def test_advisor_financial_zero_turbines_gives_null_lcoe(
+    client, auth_headers, fake_groq
+):
+    fake_groq()
+    create_resp = client.post(
+        "/api/v1/sites",
+        json={
+            "name": "ZZ-SMOKE-Empty-Site",
+            "lat": 21.4272,
+            "lon": 92.0058,
+            "model": "g36",
+        },
+        headers=auth_headers,
+    )
+    assert create_resp.status_code == 201, create_resp.text
+    empty_site_id = create_resp.json()["id"]
+    cleared = client.put(
+        f"/api/v1/sites/{empty_site_id}/turbines",
+        json=[],
+        headers=auth_headers,
+    )
+    assert cleared.status_code == 200, cleared.text
+
+    r = client.post(
+        URL,
+        json={"question": "Evaluate empty site.", "site_ids": [empty_site_id]},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    fin = r.json()["sites"][0]["financial"]
+    assert fin["capacity_mw"] == 0.0
+    assert fin["physics"]["lcoe_bdt_per_mwh"] is None
+    assert fin["physics"]["lcoe_note"]
+    assert fin["ml"]["lcoe_bdt_per_mwh"] is None
+    assert fin["ml"]["lcoe_note"]

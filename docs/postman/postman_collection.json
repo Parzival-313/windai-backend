@@ -1885,6 +1885,69 @@
               }
             }
           ]
+        },
+        {
+          "name": "Run Advisor (Financial, Supplied Site with Overrides)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Evaluate LCOE and NPV in BDT for this site under a 14,000 BDT/MWh tariff.\",\n  \"site_ids\": [\n    \"{{siteId}}\"\n  ],\n  \"language\": \"en\",\n  \"assumptions\": {\n    \"tariff_bdt_per_mwh\": 14000\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/advisor",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "advisor"
+              ]
+            },
+            "description": "Runs the LangGraph advisor with PB2 financial LCOE/NPV calculations in BDT and validated assumption overrides on {{siteId}}. Requires GROQ_API_KEY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns PB2 financial LCOE/NPV for both physics and ML with labels and disclaimer', () => {",
+                  "  pm.expect(b.sites).to.be.an('array').with.lengthOf(1);",
+                  "  const fin = b.sites[0].financial;",
+                  "  pm.expect(fin).to.be.an('object');",
+                  "  pm.expect(fin.currency).to.eql('BDT');",
+                  "  pm.expect(fin.physics).to.have.all.keys('lcoe_bdt_per_mwh', 'npv_bdt', 'lcoe_note', 'scenario_label');",
+                  "  pm.expect(fin.ml).to.have.all.keys('lcoe_bdt_per_mwh', 'npv_bdt', 'lcoe_note', 'scenario_label');",
+                  "  pm.expect(fin.assumptions.tariff_bdt_per_mwh).to.eql(14000);",
+                  "  pm.expect(fin.assumption_label).to.eql('illustrative assumption, not Bangladesh market data');",
+                  "  pm.expect(fin.disclaimer).to.eql('demo screening data, not bankable');",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "  pm.expect(b).to.not.have.property('report');",
+                  "  const finAction = b.actions.find(a => a.name === 'financial.evaluate_site');",
+                  "  pm.expect(finAction).to.be.an('object');",
+                  "  pm.expect(finAction.status).to.eql('completed');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
