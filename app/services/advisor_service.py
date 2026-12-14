@@ -1,9 +1,10 @@
 """LangGraph wind-farm advisor service (`POST /api/v1/advisor`).
 
-Implements a fixed LangGraph workflow (`START -> understand -> technical -> compare -> answer`)
+Implements a fixed LangGraph workflow
+(`START -> understand -> technical -> financial -> compare -> answer`)
 with at most 2 Groq LLM calls per request and deterministic Python nodes backed by existing
 screening services (`site_service`, `resource_service`, `yield_service`, `ml_service`,
-`ranking_service`).
+`financial_service`, `ranking_service`).
 """
 
 import json
@@ -23,6 +24,7 @@ from app.core.errors import AppError
 from app.core.memory import log_process_memory
 from app.models.user import User
 from app.schemas.advisor import (
+    ASSUMPTION_LABEL,
     MAX_ADVISOR_SITES,
     AdvisorActionKind,
     AdvisorActionOut,
@@ -36,10 +38,12 @@ from app.schemas.advisor import (
     AdvisorResourceOut,
     AdvisorSiteOut,
     AdvisorTechnicalOut,
+    FinancialAssumptionsOverride,
 )
 from app.schemas.resource import DEMO_DISCLAIMER
 from app.services import (
     chat_service,
+    financial_service,
     ml_service,
     ranking_service,
     resource_service,
@@ -92,6 +96,7 @@ class AdvisorState(TypedDict):
     question: str
     requested_site_ids: list[str] | None
     requested_language: AdvisorLanguage | None
+    requested_assumptions: dict[str, Any] | None
     resolved_language: AdvisorLanguage
     intent: str
     selected_site_ids: list[str]
@@ -581,6 +586,85 @@ def _technical_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
     return {"sites": evaluated_sites, "actions": actions, "sources": sources}
 
 
+def _financial_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
+    del config  # Pure Python financial evaluation over already-fetched technical numbers.
+    actions = list(state["actions"])
+    sources = list(state["sources"])
+    sites = state["sites"]
+
+    if not sites:
+        actions.append(
+            _action_dict(
+                "financial.evaluate_sites",
+                "node",
+                "skipped",
+                "No evaluated sites for financial calculation.",
+                0.0,
+            )
+        )
+        return {"actions": actions}
+
+    raw_overrides = state["requested_assumptions"]
+    overrides = (
+        FinancialAssumptionsOverride.model_validate(raw_overrides)
+        if raw_overrides is not None
+        else None
+    )
+
+    updated_sites: list[dict[str, Any]] = []
+    for site_item in sites:
+        t0 = time.perf_counter()
+        site_copy = dict(site_item)
+        site_name = str(site_copy.get("name", site_copy.get("site_id", "unknown")))
+        try:
+            tech = site_copy["technical"]
+            phys = tech["physics"]
+            ml = tech["ml"]
+            fin = financial_service.evaluate_site_financials(
+                physics_aep_mwh=float(phys["aep_mwh"]),
+                ml_aep_mwh=float(ml["aep_mwh"]),
+                n_turbines=int(phys["n_turbines"]),
+                rated_power_kw=float(phys["rated_power_kw"]),
+                overrides=overrides,
+            )
+            site_copy["financial"] = fin.model_dump(mode="json")
+            phys_lcoe = (
+                f"{fin.physics.lcoe_bdt_per_mwh:.2f} BDT/MWh"
+                if fin.physics.lcoe_bdt_per_mwh is not None
+                else "N/A (0 AEP)"
+            )
+            ml_lcoe = (
+                f"{fin.ml.lcoe_bdt_per_mwh:.2f} BDT/MWh"
+                if fin.ml.lcoe_bdt_per_mwh is not None
+                else "N/A (0 AEP)"
+            )
+            actions.append(
+                _action_dict(
+                    "financial.evaluate_site",
+                    "service",
+                    "completed",
+                    f"Computed BDT LCOE/NPV for '{site_name}' "
+                    f"(physics LCOE {phys_lcoe}; ML LCOE {ml_lcoe}).",
+                    _elapsed_ms(t0),
+                )
+            )
+            sources = _append_sources(sources, (financial_service.FINANCIAL_SOURCE,))
+        except Exception:
+            site_copy["financial"] = None
+            actions.append(
+                _action_dict(
+                    "financial.evaluate_site",
+                    "service",
+                    "failed",
+                    f"Failed to compute financial screening metrics for '{site_name}'.",
+                    _elapsed_ms(t0),
+                )
+            )
+        updated_sites.append(site_copy)
+
+    return {"sites": updated_sites, "actions": actions, "sources": sources}
+
+
 def _compare_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
     del config  # Pure computation over evaluated site dicts.
     t0 = time.perf_counter()
@@ -686,19 +770,22 @@ def _answer_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
         if language == "en"
         else (
             "Write the response in clear, natural, professional Bangla (বাংলা, Bengali script). "
-            "Keep all supplied numbers and engineering units (m/s, MWh, kW, kg/m³) exact, "
+            "Keep all supplied numbers and engineering/currency units "
+            "(m/s, MWh, MW, kW, kg/m³, BDT, BDT/MWh) exact, "
             "and convey every screening caveat and the non-bankable disclaimer in Bangla."
         )
     )
     system_prompt = (
-        "You are the technical wind-farm screening advisor for AEOLUS (Bangladesh).\n"
+        "You are the technical and financial wind-farm screening advisor for AEOLUS (Bangladesh).\n"
         "Strict rules:\n"
-        "- Explain ONLY the numbers, rankings, action statuses, and caveats supplied in the JSON "
-        "payload below. Never invent, convert, estimate, or cite external numbers or "
-        "financial/LCOE figures.\n"
-        "- Always present the physics yield (lower, conservative screening estimate) and the "
-        "ML-corrected yield (upper-range scenario learned from 30 US farms, not a prediction or "
-        "guarantee) side by side.\n"
+        "- Explain ONLY the numbers, rankings, financial LCOE/NPV (BDT), assumptions, action "
+        "statuses, and caveats supplied in the JSON payload below. Never invent, convert, "
+        "calculate, or cite external numbers, IRR, or DSCR.\n"
+        "- Always present the physics figures (lower, conservative screening estimate) and the "
+        "ML-corrected figures (upper-range scenario learned from 30 US farms, not a prediction or "
+        "bankable forecast) side by side for both yield and financial metrics.\n"
+        "- Whenever financial results are present, state explicitly that they are built on "
+        f'"{ASSUMPTION_LABEL}" and clearly note the currency (BDT).\n'
         "- Whenever any site has `extrapolating: true`, explicitly warn that its wind speed is "
         "outside the US training range (extrapolating).\n"
         "- If `failed_actions` is non-empty or `sites` is empty, clearly state what failed or was "
@@ -753,12 +840,14 @@ def _compiled_advisor_graph() -> Any:
     builder = StateGraph(AdvisorState)
     builder.add_node("understand", _understand_node)
     builder.add_node("technical", _technical_node)
+    builder.add_node("financial", _financial_node)
     builder.add_node("compare", _compare_node)
     builder.add_node("answer", _answer_node)
 
     builder.add_edge(START, "understand")
     builder.add_edge("understand", "technical")
-    builder.add_edge("technical", "compare")
+    builder.add_edge("technical", "financial")
+    builder.add_edge("financial", "compare")
     builder.add_edge("compare", "answer")
     builder.add_edge("answer", END)
     return builder.compile()
@@ -771,7 +860,7 @@ def run_advisor(
     *,
     client: groq.Groq | None = None,
 ) -> AdvisorOut:
-    """Execute the LangGraph technical advisor workflow and return structured results."""
+    """Execute the LangGraph technical and financial advisor workflow."""
     groq_client = client if client is not None else chat_service.get_client()
 
     initial_state: AdvisorState = {
@@ -780,6 +869,11 @@ def run_advisor(
             [str(sid) for sid in body.site_ids] if body.site_ids is not None else None
         ),
         "requested_language": body.language,
+        "requested_assumptions": (
+            body.assumptions.model_dump(exclude_none=True)
+            if body.assumptions is not None
+            else None
+        ),
         "resolved_language": _detect_language(body.question, body.language),
         "intent": "general",
         "selected_site_ids": [],
