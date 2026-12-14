@@ -2067,6 +2067,109 @@
               }
             }
           ]
+        },
+        {
+          "name": "Get Site Wind Forecast (24h)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sites/{{siteId}}/forecast?hours=24",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sites",
+                "{{siteId}}",
+                "forecast"
+              ],
+              "query": [
+                {
+                  "key": "hours",
+                  "value": "24"
+                }
+              ]
+            },
+            "description": "Fetches a 24-hour Open-Meteo wind forecast converted via the site's turbine class power curve (no vertical shear scaling)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns 24h wind forecast with height metadata and disclaimer', () => {",
+                  "  pm.expect(b.site_id).to.eql(pm.environment.get('siteId'));",
+                  "  pm.expect(b.forecast_hours).to.eql(24);",
+                  "  pm.expect(b.wind_height_m).to.be.oneOf([10, 80, 120, 180]);",
+                  "  pm.expect(b.hub_height_m).to.be.a('number');",
+                  "  pm.expect(b.height_difference_m).to.eql(b.wind_height_m - b.hub_height_m);",
+                  "  pm.expect(b.assumptions).to.be.an('array').and.not.empty;",
+                  "  pm.expect(b.series).to.be.an('array').with.lengthOf(24);",
+                  "  pm.expect(b.series[0]).to.include.all.keys('timestamp', 'wind_speed_ms', 'wind_direction_deg', 'estimated_power_kw', 'interval_energy_kwh');",
+                  "  pm.expect(b.total_estimated_energy_kwh).to.be.a('number');",
+                  "  pm.expect(b.stale).to.be.a('boolean');",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Site Wind Forecast (48h)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sites/{{siteId}}/forecast?hours=48",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sites",
+                "{{siteId}}",
+                "forecast"
+              ],
+              "query": [
+                {
+                  "key": "hours",
+                  "value": "48"
+                }
+              ]
+            },
+            "description": "Fetches a 48-hour Open-Meteo wind forecast converted via the site's turbine class power curve (no vertical shear scaling)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns 48h wind forecast with disclaimer', () => {",
+                  "  pm.expect(b.site_id).to.eql(pm.environment.get('siteId'));",
+                  "  pm.expect(b.forecast_hours).to.eql(48);",
+                  "  pm.expect(b.series).to.be.an('array').with.lengthOf(48);",
+                  "  pm.expect(b.total_estimated_energy_kwh).to.be.a('number');",
+                  "  pm.expect(b.stale).to.be.a('boolean');",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
