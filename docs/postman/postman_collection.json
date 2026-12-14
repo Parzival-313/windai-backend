@@ -1772,6 +1772,119 @@
               }
             }
           ]
+        },
+        {
+          "name": "Run Advisor (Technical, Supplied Site)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Summarize the technical wind resource and physics vs ML yield for this site.\",\n  \"site_ids\": [\n    \"{{siteId}}\"\n  ],\n  \"language\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/advisor",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "advisor"
+              ]
+            },
+            "description": "Runs the LangGraph technical advisor on {{siteId}} with supplied site_ids (skips LLM site selection, 1 LLM explanation call). Requires GROQ_API_KEY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns technical advisor response with disclaimer and no PB2/PB3 keys', () => {",
+                  "  pm.expect(b).to.have.all.keys('answer', 'language', 'sites', 'ranking', 'actions', 'sources', 'disclaimer');",
+                  "  pm.expect(b.answer).to.be.a('string').and.not.empty;",
+                  "  pm.expect(b.language).to.eql('en');",
+                  "  pm.expect(b.sites).to.be.an('array').with.lengthOf(1);",
+                  "  pm.expect(b.sites[0]).to.not.have.property('financial');",
+                  "  pm.expect(b.sites[0].extrapolating).to.be.a('boolean');",
+                  "  pm.expect(b.sites[0].technical).to.have.all.keys('resource', 'physics', 'ml');",
+                  "  pm.expect(b.ranking).to.be.an('array').with.lengthOf(1);",
+                  "  pm.expect(b.ranking[0].note).to.eql('single site, no comparison');",
+                  "  pm.expect(b.actions).to.be.an('array').and.not.empty;",
+                  "  pm.expect(b.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Run Advisor (Technical, No Token)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Compare Cox's Bazar and Teknaf.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/advisor",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "advisor"
+              ]
+            },
+            "description": "Verifies POST /api/v1/advisor rejects unauthenticated requests with 401 NOT_AUTHENTICATED."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401 without token', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "const b = pm.response.json();",
+                  "pm.test('returns NOT_AUTHENTICATED error', () => {",
+                  "  pm.expect(b.error.code).to.eql('NOT_AUTHENTICATED');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

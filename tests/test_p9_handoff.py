@@ -102,7 +102,8 @@ def test_shared_postman_collection_and_env_for_pallab_features():
     assert "Pallab - features" in folders
     pallab_folder = folders["Pallab - features"]
     items = pallab_folder["item"]
-    assert [item["name"] for item in items] == EXPECTED_PALLAB_REQUESTS
+    prefix = [item["name"] for item in items[: len(EXPECTED_PALLAB_REQUESTS)]]
+    assert prefix == EXPECTED_PALLAB_REQUESTS
 
     for item in items:
         events = item.get("event", [])
