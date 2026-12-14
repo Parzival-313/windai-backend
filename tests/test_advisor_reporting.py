@@ -11,7 +11,7 @@ from app.api.routers import advisor as advisor_router
 from app.reports import advisor_report
 from app.schemas.advisor import ASSUMPTION_LABEL, ML_FINANCIAL_CAVEAT
 from app.schemas.resource import DEMO_DISCLAIMER
-from app.services import financial_service, site_service
+from app.services import advisor_service, financial_service, site_service
 
 URL = "/api/v1/advisor"
 
@@ -299,6 +299,8 @@ def test_advisor_report_bilingual_narrative_and_max_two_llm_calls(
     assert len(completions_bn.calls) == 1
 
     bn_call = completions_bn.calls[0]
+    assert advisor_service.ANSWER_MAX_TOKENS >= 1400
+    assert bn_call["max_tokens"] == advisor_service.ANSWER_MAX_TOKENS
     assert "বাংলা" in bn_call["messages"][0]["content"]
     user_payload_bn = json.loads(bn_call["messages"][1]["content"].split(":\n", 1)[1])
     assert set(user_payload_bn.keys()) == {"question", "language", "intent", "report"}

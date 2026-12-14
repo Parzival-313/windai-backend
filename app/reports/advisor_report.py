@@ -298,6 +298,8 @@ def build_narrative_messages(
         "- If `limitations` includes failed steps or reports no evaluated sites, state clearly "
         "what failed or was unavailable and never fill gaps with guessed numbers.\n"
         f'- Always include the disclaimer "{DEMO_DISCLAIMER}".\n'
+        "- Keep the narrative concise and complete so all supplied sections, caveats, "
+        "and the disclaimer fit cleanly.\n"
         f"- {language_instruction}"
     )
     payload = {

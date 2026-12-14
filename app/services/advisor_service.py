@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 
 MAX_LLM_CALLS = 2
 UNDERSTAND_MAX_TOKENS = 256
-ANSWER_MAX_TOKENS = 700
+ANSWER_MAX_TOKENS = 1600
 SINGLE_SITE_NOTE = "single site, no comparison"
 
 _VALID_INTENTS = frozenset({"single_site", "compare", "best_sites", "general"})
