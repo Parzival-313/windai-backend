@@ -244,3 +244,86 @@ default "Legacy" era (initialize `2025-11-25` â†’ `notifications/initialized` â†
 ```powershell
 docker compose run --rm api pytest
 ```
+
+## 9. SB1 update (appended): 7 tools, three new
+
+SB1 adds `estimate_yield`, `search_docs` and `rank_sites`. **The server now lists 7 tools.**
+Rows 2 and 5 of the table in section 4 and the `tools/list` line in section 5 were written
+when there were 4 tools; the numbers below replace them. Nothing above was changed.
+
+Steps 1 to 4 (start the stack, get a fresh token, start the Inspector, add `aeolus-local` with
+the `Authorization` header) are the same as in sections 1 to 3. The three new tools need no new
+setup, except: `estimate_yield` needs the seeded sites (`docker compose exec api python -m
+app.cli seed-sites`), and `search_docs` needs `GEMINI_API_KEY` and ingested docs
+(`docker compose exec api python -m app.cli ingest-docs`).
+
+### 9.1 Show the tool list (expected: 7 tools)
+
+Web UI: connect `aeolus-local`, open the Tools tab. Expected: **7** tools: `list_sites`,
+`list_turbine_classes`, `create_site`, `get_site_resource`, `estimate_yield`, `search_docs`,
+`rank_sites`. CLI (read the token first, section 2):
+
+```powershell
+$I = "@modelcontextprotocol/inspector"
+$U = "http://localhost:8000/mcp"
+$H = "Authorization: Bearer $env:AEOLUS_TOKEN"
+```
+
+```powershell
+npx $I --cli $U --transport http --header $H --method tools/list
+```
+
+Expected: JSON with `tools` holding the 7 tools (exit 0). `estimate_yield`, `search_docs` and
+`rank_sites` each have `readOnlyHint: true`, a title and a description, and no `ctx` argument.
+
+### 9.2 Checklist (web UI), rows 14 and up
+
+| # | Check | How | Expected |
+|---|---|---|---|
+| 14 | tools/list: 7 tools | Tools tab | Exactly **7** tools (names above). `estimate_yield`: optional strings `site_id`, `site_name`. `search_docs`: `query` required, `limit` optional (1 to 20, default 4). `rank_sites`: `sort_by` (a list of 5 values, default `physics_cf`) and `turbine_class_id` (default `g36`), both optional. All three `readOnlyHint: true`. |
+| 15 | estimate_yield, Cox's Bazar | `site_name` `cox_bazar` | Not an error. `{status: "ok", physics, ml, extrapolating: false, disclaimer: "demo screening data, not bankable"}`. `physics` has `physics_aep_mwh` and `physics_cf` (same as Postman **Site Yield - Cox's Bazar**). `ml` has `corrected_aep_mwh`, `corrected_cf`, `factor`, `range_cf`, `model`, `caveat` (same as **Site Yield ML - Cox's Bazar**). Both are shown together. |
+| 16 | estimate_yield, extrapolating | `site_name` `Sirajganj` | Same shape; `extrapolating` is **true** (also inside `ml`). |
+| 17 | estimate_yield errors | `site_name` `Atlantis`; then both fields empty; then `site_id` `not-a-uuid` | `isError: true` each time: `SITE_NOT_FOUND: the user has no site named 'Atlantis'...`; `Invalid input: give exactly one of site_id or site_name...`; `Invalid input: site_id: Input should be a valid UUID (uuid_parsing)`. |
+| 18 | search_docs | `query` `capacity factor`, `limit` 2 | `{status: "ok", query: "capacity factor", count: 2 at most, results: [{source, content, score}]}`, the same hits as Postman **Docs Search**. |
+| 19 | search_docs unavailable | Run it with no `GEMINI_API_KEY` (or when Gemini is down or rate-limited) | `isError: true` with exactly `Error executing tool search_docs: RAG_UNAVAILABLE: Documentation search is not available right now. Try again later.` No provider name, no status code, no stack trace, no results. |
+| 20 | search_docs blank query | `query` of three spaces | `isError: true`: `Invalid input: query: Query must not be blank. (value_error)`. The UI may also refuse an empty `query` because the schema says at least 1 character. |
+| 21 | rank_sites default | No arguments | `{status: "ok", count: 10, sort_by: "physics_cf", turbine_class_id: "g36", sites: [...], model, caveat, disclaimer}`. Every site shows `physics_cf`, `physics_aep_mwh`, `corrected_cf`, `corrected_aep_mwh`, `range_cf` and `extrapolating`. Sirajganj is last and `extrapolating: true`. Same values as Postman **Pallab - features / Rank Bangladesh Reference Sites** (`GET /api/v1/reference-sites/rank`). |
+| 22 | rank_sites by wind speed | `sort_by` `mean_ws_ms` | Highest **Hatiya Island** (about 5.08 m/s), lowest **Sirajganj** (about 3.75 m/s). |
+| 23 | rank_sites errors | `turbine_class_id` `g99`; then `sort_by` `best` | `isError: true`: `TURBINE_CLASS_NOT_FOUND: Turbine class 'g99' does not exist.`; then a schema error naming `sort_by`. The UI may refuse `best` before sending, because the schema lists the allowed values; that also passes. |
+| 24 | 401 without a token | As rows 9 and 10, then call any of the three tools | Cannot connect: `POST /mcp` answers 401 `NOT_AUTHENTICATED` (no header) or `INVALID_TOKEN`, so the tools never run. |
+
+### 9.3 Same checks from the CLI
+
+Use the `$I`, `$U` and `$H` variables from 9.1. Not run with the Inspector CLI yet (the Inspector
+needs your login token); the same calls are covered by pytest in
+`tests/test_mcp_yield_docs_rank.py`.
+
+```powershell
+npx $I --cli $U --transport http --header $H --method tools/call --tool-name estimate_yield --tool-arg site_name=cox_bazar
+```
+
+```powershell
+npx $I --cli $U --transport http --header $H --method tools/call --tool-name estimate_yield --tool-arg site_name=Sirajganj
+```
+
+```powershell
+npx $I --cli $U --transport http --header $H --method tools/call --tool-name search_docs --tool-arg "query=capacity factor" limit=2
+```
+
+```powershell
+npx $I --cli $U --transport http --header $H --method tools/call --tool-name rank_sites
+```
+
+```powershell
+npx $I --cli $U --transport http --header $H --method tools/call --tool-name rank_sites --tool-arg sort_by=mean_ws_ms turbine_class_id=g36
+```
+
+Expected: each prints `structuredContent` with `status` `ok` (exit 0); `search_docs` instead
+exits **5** with the generic `RAG_UNAVAILABLE` text when document search cannot run.
+Error cases (exit **5**): `--tool-arg site_name=Atlantis` for `estimate_yield`,
+`--tool-arg "query=   "` for `search_docs`, `--tool-arg turbine_class_id=g99` for `rank_sites`.
+
+Postman: the matching requests are at the end of **Shadman - tests** (`MCP - List Tools - 7
+Tools`, `MCP - Call estimate_yield - ...`, `MCP - Call search_docs - ...`, `MCP - Call
+rank_sites - ...`). The older request `MCP - List Tools` still checks for 4 tools and will now
+report that check as failed; use `MCP - List Tools - 7 Tools` instead.

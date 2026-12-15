@@ -45,9 +45,20 @@ from app.core.errors import AppError, FieldValidationError, UnauthorizedError, e
 from app.db.session import get_sessionmaker
 from app.models.user import User
 from app.schemas import sites as site_schemas
+from app.schemas.docs import DocSearchOut
+from app.schemas.ranking import RankMetric
 from app.schemas.sites import SiteCreate
 from app.schemas.turbines import TurbineClassOut
-from app.services import auth_service, resource_service, site_service, turbine_service
+from app.services import (
+    auth_service,
+    ml_service,
+    rag_service,
+    ranking_service,
+    resource_service,
+    site_service,
+    turbine_service,
+    yield_service,
+)
 
 MCP_PATH = "/mcp"
 # Key in the ASGI scope's "state" dict (per request) holding the authenticated user's id.
@@ -60,9 +71,11 @@ mcp = MCPServer(
     instructions=(
         "AEOLUS is a screening-level wind resource and energy assessment tool for Bangladesh. "
         "Use these tools to read the user's saved wind-farm sites, the available turbine "
-        "classes and a site's wind resource, and to create new sites. Results are demo screening "
-        "data, not bankable. When a tool returns status 'not_available', tell the user the "
-        "reason instead of inventing values."
+        "classes and a site's wind resource, to estimate a site's energy yield (physics and "
+        "ML-corrected values together), to rank the 10 Bangladesh reference sites, to search "
+        "the AEOLUS methodology documentation, and to create new sites. Results are demo "
+        "screening data, not bankable. When a tool returns status 'not_available', tell the "
+        "user the reason instead of inventing values."
     ),
 )
 
@@ -428,6 +441,173 @@ def get_site_resource(
             # Same service call as REST GET /sites/{id}/resource (owner-scoped: another
             # user's site is SITE_NOT_FOUND, exactly like the REST 404).
             out = resource_service.get_site_resource(db, user, sid)
+        except AppError as exc:
+            raise ToolError(f"{exc.code}: {exc.message}") from exc
+    return {"status": "ok", **out.model_dump(mode="json")}
+
+
+# --- yield, docs search and ranking (SB1) ---------------------------------------------
+#
+# Each tool calls the same service function as its REST twin, so the numbers cannot differ:
+# estimate_yield = GET /sites/{id}/yield + /yield/ml, search_docs = GET /docs/search,
+# rank_sites = GET /reference-sites/rank. No calculation happens in this file.
+
+
+@mcp.tool(
+    title="Estimate a site's energy yield",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    description=(
+        "Estimate the annual energy yield (AEP, MWh/year) and capacity factor (CF) of one of "
+        "the user's saved sites. Returns the PHYSICS result and the ML-CORRECTED result "
+        "together: physics {physics_aep_mwh, physics_cf} (power curve + Weibull) and ml "
+        "{physics_cf, factor, corrected_aep_mwh, corrected_cf, range_cf {low, high}, "
+        "extrapolating, model, caveat}. Always report both, never only one. If extrapolating "
+        "is true the site's mean wind speed is outside the range the ML model was trained on, "
+        "so say the corrected value is an extrapolation and less reliable. Use this when the "
+        "user asks about yield, energy, AEP, capacity factor or production of a site. Identify "
+        'the site by site_id (from list_sites) or by site_name, e.g. "Cox\'s Bazar" or the '
+        "code 'cox_bazar'. Read-only. Returns {status: 'ok', physics, ml, extrapolating, "
+        "disclaimer} - the same values as GET /api/v1/sites/{id}/yield and /yield/ml. Unknown "
+        "site or name -> tool error. Always pass on the disclaimer (demo screening data, not "
+        "bankable)."
+    ),
+)
+def estimate_yield(
+    ctx: Context, site_id: SiteIdArg = "", site_name: SiteNameArg = ""
+) -> dict[str, Any]:
+    with get_sessionmaker()() as db:
+        user = _current_user(ctx, db)
+        if user is None:
+            return _not_available("No authenticated AEOLUS user for this request.")
+        sid = _resolve_site_id(db, user, site_id, site_name)
+        try:
+            # Same two service calls as REST /yield and /yield/ml (owner-scoped).
+            physics = yield_service.get_site_yield(db, user, sid)
+            ml = ml_service.get_site_yield_ml(db, user, sid)
+        except AppError as exc:
+            raise ToolError(f"{exc.code}: {exc.message}") from exc
+    return {
+        "status": "ok",
+        "physics": physics.model_dump(mode="json"),
+        "ml": ml.model_dump(mode="json"),
+        "extrapolating": ml.extrapolating,
+        "disclaimer": ml.disclaimer,
+    }
+
+
+DocsQuery = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=500,
+        description="Natural-language question or keywords to look up in the AEOLUS docs.",
+    ),
+]
+DocsLimit = Annotated[
+    int,
+    Field(
+        ge=1,
+        le=20,
+        description=f"Maximum number of documentation chunks to return (default "
+        f"{rag_service.DEFAULT_TOP_K}).",
+    ),
+]
+
+
+@mcp.tool(
+    title="Search the AEOLUS documentation",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    description=(
+        "Semantic search over the AEOLUS methodology, data and caveat documentation (physics "
+        "yield method, ML correction, data notes, limits). Use this when the user asks how "
+        "AEOLUS computes something, what a caveat or term means, or why a value is what it is. "
+        "Quote only what the returned chunks say; do not invent documentation. Arguments: "
+        "query (1-500 characters) and optional limit (1-20, default 4). Read-only. Returns "
+        "{status: 'ok', query, count, results: [{source, content, score}]} - the same as "
+        "GET /api/v1/docs/search; score is cosine similarity, higher is closer, and count 0 "
+        "means nothing matched. If search cannot run (documentation search unavailable) it "
+        "returns a tool error 'RAG_UNAVAILABLE: ...'; tell the user it is unavailable and do "
+        "not make up an answer. Documentation describes demo screening data, not bankable."
+    ),
+)
+def search_docs(
+    ctx: Context, query: DocsQuery, limit: DocsLimit = rag_service.DEFAULT_TOP_K
+) -> dict[str, Any]:
+    with get_sessionmaker()() as db:
+        if _current_user(ctx, db) is None:
+            return _not_available("No authenticated AEOLUS user for this request.")
+        try:
+            hits = rag_service.search_docs(db, query, limit=limit)
+        except FieldValidationError as exc:
+            # The REST parameter is called `q`; the tool's argument is `query`.
+            raise _invalid(
+                [
+                    {**f, "field": "query" if f["field"] == "q" else f["field"]}
+                    for f in exc.details["fields"]
+                ]
+            ) from exc
+        except rag_service.RagUnavailableError as exc:
+            # REST returns the provider-specific message; the tool says only that search is
+            # unavailable (no provider name, status code, URL or key problem is revealed).
+            raise ToolError(
+                "RAG_UNAVAILABLE: Documentation search is not available right now. Try again later."
+            ) from exc
+        except AppError as exc:
+            raise ToolError(f"{exc.code}: {exc.message}") from exc
+    out = DocSearchOut(query=query.strip(), count=len(hits), results=hits)
+    return {"status": "ok", **out.model_dump(mode="json")}
+
+
+SortByArg = Annotated[
+    RankMetric,
+    Field(
+        description=(
+            "Metric to rank by, highest first: physics_cf, corrected_cf (capacity factors), "
+            "mean_ws_ms (mean wind speed), physics_aep_mwh or corrected_aep_mwh (annual energy)."
+        )
+    ),
+]
+TurbineClassArg = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=32,
+        description="Turbine class id from list_turbine_classes, e.g. 'g36' (default).",
+    ),
+]
+
+
+@mcp.tool(
+    title="Rank the Bangladesh reference sites",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    description=(
+        "Rank the 10 Bangladesh reference sites (the seeded demo locations, not the user's own "
+        "saved sites) under one turbine class, best first. Each site shows physics values "
+        "(physics_cf, physics_aep_mwh) AND ML-corrected values (corrected_cf, "
+        "corrected_aep_mwh, range_cf) together, plus mean_ws_ms and an extrapolating flag; "
+        "always report both and say when a site is extrapolating (outside the ML model's "
+        "training range, so its corrected value is less reliable). Use this when the user asks "
+        "which site is best, windiest, highest or lowest, or for a ranking. Arguments: sort_by "
+        "(one of physics_cf, corrected_cf, mean_ws_ms, physics_aep_mwh, corrected_aep_mwh; "
+        "default physics_cf) and turbine_class_id (default 'g36'; see list_turbine_classes). "
+        "Read-only. Returns {status: 'ok', count, sort_by, turbine_class_id, rated_power_kw, "
+        "sites, model, caveat, disclaimer} - the same as GET /api/v1/reference-sites/rank. "
+        "Unknown turbine class -> tool error. Always pass on the disclaimer (demo screening "
+        "data, not bankable)."
+    ),
+)
+def rank_sites(
+    ctx: Context,
+    sort_by: SortByArg = ranking_service.DEFAULT_SORT_BY,
+    turbine_class_id: TurbineClassArg = ranking_service.DEFAULT_TURBINE_CLASS_ID,
+) -> dict[str, Any]:
+    with get_sessionmaker()() as db:
+        if _current_user(ctx, db) is None:
+            return _not_available("No authenticated AEOLUS user for this request.")
+        try:
+            out = ranking_service.rank_bangladesh_sites(
+                db, sort_by=sort_by, turbine_class_id=turbine_class_id
+            )
         except AppError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
     return {"status": "ok", **out.model_dump(mode="json")}

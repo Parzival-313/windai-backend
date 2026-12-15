@@ -276,7 +276,9 @@ def _js(req: dict, listen: str) -> str:
 def test_postman_s7_requests_appended_last_and_wired():
     folder = _shadman_folder()
     names = [r["name"] for r in folder]
-    assert names[-len(S7_REQUESTS) :] == list(S7_REQUESTS)
+    # The S7 block stays in place; later steps (SB1) append after it.
+    start = names.index(next(iter(S7_REQUESTS)))
+    assert names[start : start + len(S7_REQUESTS)] == list(S7_REQUESTS)
     reqs = {r["name"]: r for r in folder}
     headers = reqs["MCP - List Tools"]["request"]["header"]
     for name, (rid, arguments) in S7_REQUESTS.items():
