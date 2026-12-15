@@ -5919,6 +5919,1329 @@
               }
             }
           ]
+        },
+        {
+          "name": "MCP - List Tools - 7 Tools",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "JSON-RPC `tools/list` after SB1: exactly 7 tools (the 4 older ones plus `estimate_yield`, `search_docs`, `rank_sites`). The older request \"MCP - List Tools\" still expects 4 and is left unchanged.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 29,\n  \"method\": \"tools/list\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 29', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(29);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "pm.test('offers exactly the 7 documented tools', () => {",
+                  "  const tools = pm.response.json().result.tools;",
+                  "  pm.expect(tools).to.be.an('array').with.lengthOf(7);",
+                  "  pm.expect(tools.map((t) => t.name)).to.have.members(['list_sites', 'list_turbine_classes', 'create_site', 'get_site_resource', 'estimate_yield', 'search_docs', 'rank_sites']);",
+                  "});",
+                  "pm.test('every tool has title, description, object inputSchema, and no ctx', () => {",
+                  "  pm.response.json().result.tools.forEach((t) => {",
+                  "    pm.expect(t.title, t.name).to.be.a('string').and.not.empty;",
+                  "    pm.expect(t.description, t.name).to.be.a('string').and.not.empty;",
+                  "    pm.expect(t.inputSchema.type, t.name).to.eql('object');",
+                  "    pm.expect(Object.keys((t.inputSchema || {}).properties || {}), t.name).to.not.include('ctx');",
+                  "    pm.expect(t.inputSchema.required || [], t.name).to.not.include('ctx');",
+                  "  });",
+                  "});",
+                  "pm.test('estimate_yield, search_docs and rank_sites are read-only', () => {",
+                  "  const tools = pm.response.json().result.tools;",
+                  "  ['estimate_yield', 'search_docs', 'rank_sites'].forEach((name) => {",
+                  "    const t = tools.find((x) => x.name === name);",
+                  "    pm.expect(t.annotations.readOnlyHint, name).to.eql(true);",
+                  "  });",
+                  "});",
+                  "pm.test('estimate_yield takes site_id / site_name, search_docs needs query, rank_sites has the metric enum', () => {",
+                  "  const tools = pm.response.json().result.tools;",
+                  "  const by = (n) => tools.find((x) => x.name === n).inputSchema;",
+                  "  pm.expect(Object.keys(by('estimate_yield').properties)).to.have.members(['site_id', 'site_name']);",
+                  "  pm.expect(Object.keys(by('search_docs').properties)).to.have.members(['query', 'limit']);",
+                  "  pm.expect(by('search_docs').required).to.eql(['query']);",
+                  "  pm.expect(Object.keys(by('rank_sites').properties)).to.have.members(['sort_by', 'turbine_class_id']);",
+                  "  pm.expect(by('rank_sites').properties.sort_by.enum).to.have.members(['physics_cf', 'corrected_cf', 'mean_ws_ms', 'physics_aep_mwh', 'corrected_aep_mwh']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call estimate_yield - Cox's Bazar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "Physics result and ML-corrected result together for Cox's Bazar (seeded, `{{coxBazarSiteId}}`): `physics` equals REST `/yield`, `ml` equals REST `/yield/ml`; `extrapolating` false; disclaimer present.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 30,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"estimate_yield\",\n    \"arguments\": {\n      \"site_id\": \"{{coxBazarSiteId}}\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}",
+                  "// Seeded site ids (seed-sites): saved by \"Seeded Sites - Find Ids\"; looked up here if empty.",
+                  "const wanted = { coxBazarSiteId: \"Cox's Bazar\", sirajganjSiteId: 'Sirajganj' };",
+                  "if (Object.keys(wanted).some((key) => !pm.environment.get(key))) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('baseUrl') + '/api/v1/sites',",
+                  "    method: 'GET',",
+                  "    header: { Authorization: 'Bearer ' + pm.environment.get('accessToken') },",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      return;",
+                  "    }",
+                  "    Object.entries(wanted).forEach(([key, name]) => {",
+                  "      const site = res.json().find((s) => s.name === name);",
+                  "      if (site && !pm.environment.get(key)) {",
+                  "        pm.environment.set(key, site.id);",
+                  "      }",
+                  "    });",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('coxBazarSiteId is set (run seed-sites, then \"Seeded Sites - Find Ids\")', () => {",
+                  "  pm.expect(pm.environment.get('coxBazarSiteId'), \"Cox's Bazar site id\").to.be.a('string').and.not.empty;",
+                  "});",
+                  "",
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 30', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(30);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "const r = pm.response.json().result || {};",
+                  "const s = r.structuredContent || {};",
+                  "pm.test('not a tool error; text block carries the same JSON', () => {",
+                  "  pm.expect(r.isError, (r.content || [{}])[0].text).to.not.eql(true);",
+                  "  pm.expect(JSON.parse(r.content[0].text)).to.eql(s);",
+                  "});",
+                  "pm.test('status ok + physics, ml, extrapolating and disclaimer together', () => {",
+                  "  pm.expect(s.status).to.eql('ok');",
+                  "  pm.expect(s).to.have.all.keys('status', 'physics', 'ml', 'extrapolating', 'disclaimer');",
+                  "});",
+                  "pm.test('physics values (GET /yield shape) and ML values (GET /yield/ml shape) both present', () => {",
+                  "  pm.expect(s.physics).to.have.all.keys('site_id', 'matched_reference', 'turbine_class_id', 'n_turbines', 'rated_power_kw', 'physics_aep_mwh', 'physics_cf', 'disclaimer');",
+                  "  pm.expect(s.ml).to.have.all.keys('site_id', 'matched_reference', 'turbine_class_id', 'n_turbines', 'rated_power_kw', 'mean_ws_ms', 'physics_aep_mwh', 'physics_cf', 'factor', 'corrected_aep_mwh', 'corrected_cf', 'range_cf', 'extrapolating', 'model', 'caveat', 'disclaimer');",
+                  "  pm.expect(s.physics.site_id).to.eql(pm.environment.get('coxBazarSiteId'));",
+                  "  pm.expect(s.physics.physics_aep_mwh).to.eql(s.ml.physics_aep_mwh);",
+                  "  pm.expect(s.physics.physics_cf).to.eql(s.ml.physics_cf);",
+                  "  pm.expect(s.ml.corrected_aep_mwh).to.be.a('number');",
+                  "  pm.expect(s.ml.corrected_cf).to.be.a('number');",
+                  "  pm.expect(s.ml.caveat).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('matched reference is cox_bazar', () => {",
+                  "  pm.expect(s.ml.matched_reference.code).to.eql('cox_bazar');",
+                  "});",
+                  "pm.test('extrapolating flag is false', () => {",
+                  "  pm.expect(s.extrapolating).to.eql(false);",
+                  "  pm.expect(s.ml.extrapolating).to.eql(false);",
+                  "});",
+                  "pm.test('disclaimer present', () => {",
+                  "  pm.expect(s.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});",
+                  "// The REST API must return the same values for the same site and user.",
+                  "const siteId = pm.environment.get('coxBazarSiteId');",
+                  "if (siteId && s.status === 'ok') {",
+                  "  const get = (suffix) => ({",
+                  "    url: pm.environment.get('baseUrl') + '/api/v1/sites/' + siteId + suffix,",
+                  "    method: 'GET',",
+                  "    header: { Authorization: 'Bearer ' + pm.environment.get('accessToken') },",
+                  "  });",
+                  "  pm.sendRequest(get('/yield'), (err, res) => {",
+                  "    pm.test('physics equals GET /api/v1/sites/{id}/yield', () => {",
+                  "      pm.expect(err).to.eql(null);",
+                  "      pm.expect(res.code).to.eql(200);",
+                  "      pm.expect(s.physics).to.eql(res.json());",
+                  "    });",
+                  "  });",
+                  "  pm.sendRequest(get('/yield/ml'), (err, res) => {",
+                  "    pm.test('ml equals GET /api/v1/sites/{id}/yield/ml', () => {",
+                  "      pm.expect(err).to.eql(null);",
+                  "      pm.expect(res.code).to.eql(200);",
+                  "      pm.expect(s.ml).to.eql(res.json());",
+                  "    });",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call estimate_yield - Sirajganj Extrapolating",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "Same tool by `site_name` = `Sirajganj` (`{{sirajganjSiteId}}`): `extrapolating` is true (mean wind speed below the ML training range), so the corrected value must be reported as an extrapolation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 31,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"estimate_yield\",\n    \"arguments\": {\n      \"site_name\": \"Sirajganj\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}",
+                  "// Seeded site ids (seed-sites): saved by \"Seeded Sites - Find Ids\"; looked up here if empty.",
+                  "const wanted = { coxBazarSiteId: \"Cox's Bazar\", sirajganjSiteId: 'Sirajganj' };",
+                  "if (Object.keys(wanted).some((key) => !pm.environment.get(key))) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('baseUrl') + '/api/v1/sites',",
+                  "    method: 'GET',",
+                  "    header: { Authorization: 'Bearer ' + pm.environment.get('accessToken') },",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      return;",
+                  "    }",
+                  "    Object.entries(wanted).forEach(([key, name]) => {",
+                  "      const site = res.json().find((s) => s.name === name);",
+                  "      if (site && !pm.environment.get(key)) {",
+                  "        pm.environment.set(key, site.id);",
+                  "      }",
+                  "    });",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('sirajganjSiteId is set (run seed-sites, then \"Seeded Sites - Find Ids\")', () => {",
+                  "  pm.expect(pm.environment.get('sirajganjSiteId'), \"Sirajganj site id\").to.be.a('string').and.not.empty;",
+                  "});",
+                  "",
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 31', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(31);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "const r = pm.response.json().result || {};",
+                  "const s = r.structuredContent || {};",
+                  "pm.test('not a tool error; text block carries the same JSON', () => {",
+                  "  pm.expect(r.isError, (r.content || [{}])[0].text).to.not.eql(true);",
+                  "  pm.expect(JSON.parse(r.content[0].text)).to.eql(s);",
+                  "});",
+                  "pm.test('status ok + physics, ml, extrapolating and disclaimer together', () => {",
+                  "  pm.expect(s.status).to.eql('ok');",
+                  "  pm.expect(s).to.have.all.keys('status', 'physics', 'ml', 'extrapolating', 'disclaimer');",
+                  "});",
+                  "pm.test('physics values (GET /yield shape) and ML values (GET /yield/ml shape) both present', () => {",
+                  "  pm.expect(s.physics).to.have.all.keys('site_id', 'matched_reference', 'turbine_class_id', 'n_turbines', 'rated_power_kw', 'physics_aep_mwh', 'physics_cf', 'disclaimer');",
+                  "  pm.expect(s.ml).to.have.all.keys('site_id', 'matched_reference', 'turbine_class_id', 'n_turbines', 'rated_power_kw', 'mean_ws_ms', 'physics_aep_mwh', 'physics_cf', 'factor', 'corrected_aep_mwh', 'corrected_cf', 'range_cf', 'extrapolating', 'model', 'caveat', 'disclaimer');",
+                  "  pm.expect(s.physics.site_id).to.eql(pm.environment.get('sirajganjSiteId'));",
+                  "  pm.expect(s.physics.physics_aep_mwh).to.eql(s.ml.physics_aep_mwh);",
+                  "  pm.expect(s.physics.physics_cf).to.eql(s.ml.physics_cf);",
+                  "  pm.expect(s.ml.corrected_aep_mwh).to.be.a('number');",
+                  "  pm.expect(s.ml.corrected_cf).to.be.a('number');",
+                  "  pm.expect(s.ml.caveat).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('matched reference is sirajganj', () => {",
+                  "  pm.expect(s.ml.matched_reference.code).to.eql('sirajganj');",
+                  "});",
+                  "pm.test('extrapolating flag is true', () => {",
+                  "  pm.expect(s.extrapolating).to.eql(true);",
+                  "  pm.expect(s.ml.extrapolating).to.eql(true);",
+                  "});",
+                  "pm.test('disclaimer present', () => {",
+                  "  pm.expect(s.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});",
+                  "// The REST API must return the same values for the same site and user.",
+                  "const siteId = pm.environment.get('sirajganjSiteId');",
+                  "if (siteId && s.status === 'ok') {",
+                  "  const get = (suffix) => ({",
+                  "    url: pm.environment.get('baseUrl') + '/api/v1/sites/' + siteId + suffix,",
+                  "    method: 'GET',",
+                  "    header: { Authorization: 'Bearer ' + pm.environment.get('accessToken') },",
+                  "  });",
+                  "  pm.sendRequest(get('/yield'), (err, res) => {",
+                  "    pm.test('physics equals GET /api/v1/sites/{id}/yield', () => {",
+                  "      pm.expect(err).to.eql(null);",
+                  "      pm.expect(res.code).to.eql(200);",
+                  "      pm.expect(s.physics).to.eql(res.json());",
+                  "    });",
+                  "  });",
+                  "  pm.sendRequest(get('/yield/ml'), (err, res) => {",
+                  "    pm.test('ml equals GET /api/v1/sites/{id}/yield/ml', () => {",
+                  "      pm.expect(err).to.eql(null);",
+                  "      pm.expect(res.code).to.eql(200);",
+                  "      pm.expect(s.ml).to.eql(res.json());",
+                  "    });",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call estimate_yield - Unknown Name",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "Unknown site name: tool error (`isError: true`) with `SITE_NOT_FOUND`, telling the agent to call `list_sites`. Nothing invented.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 32,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"estimate_yield\",\n    \"arguments\": {\n      \"site_name\": \"Atlantis\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 32', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(32);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "pm.test('tool error (isError true), no structured result', () => {",
+                  "  const r = pm.response.json().result;",
+                  "  pm.expect(r.isError).to.eql(true);",
+                  "  pm.expect(r).to.not.have.property('structuredContent');",
+                  "  pm.expect(r.content).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(r.content[0].type).to.eql('text');",
+                  "});",
+                  "pm.test('error text names the reason', () => {",
+                  "  const text = pm.response.json().result.content[0].text;",
+                  "  pm.expect(text).to.include(\"Error executing tool estimate_yield\");",
+                  "  pm.expect(text).to.include(\"SITE_NOT_FOUND\");",
+                  "  pm.expect(text).to.include(\"Atlantis\");",
+                  "  pm.expect(text).to.include(\"list_sites\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call estimate_yield - No Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "No Authorization header (`noauth`): 401 `NOT_AUTHENTICATED` in the API error shape with `WWW-Authenticate: Bearer`; the tool never runs.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 33,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"estimate_yield\",\n    \"arguments\": {\n      \"site_name\": \"cox_bazar\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('WWW-Authenticate: Bearer', () => {",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.eql('Bearer');",
+                  "});",
+                  "pm.test('error shape with NOT_AUTHENTICATED', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'details');",
+                  "  pm.expect(e.code).to.eql('NOT_AUTHENTICATED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call search_docs",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "Semantic documentation search. Needs `GEMINI_API_KEY` and ingested docs (`ingest-docs`): when search cannot run, the tool answers with a generic `RAG_UNAVAILABLE` tool error (no provider details) and this request passes that branch; when it runs, the result equals REST `/docs/search`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 34,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"search_docs\",\n    \"arguments\": {\n      \"query\": \"capacity factor\",\n      \"limit\": 2\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 34', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(34);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "const r = pm.response.json().result || {};",
+                  "const s = r.structuredContent || {};",
+                  "if (r.isError === true) {",
+                  "  // Document search needs GEMINI_API_KEY and ingested docs (ingest-docs). REST answers 503 RAG_UNAVAILABLE then.",
+                  "  pm.test('SEARCH UNAVAILABLE: generic tool error, no provider details, no results', () => {",
+                  "    const text = r.content[0].text;",
+                  "    pm.expect(r).to.not.have.property('structuredContent');",
+                  "    pm.expect(text).to.include(\"Error executing tool search_docs\");",
+                  "    pm.expect(text).to.include(\"RAG_UNAVAILABLE\");",
+                  "    pm.expect(text).to.not.match(/gemini|google|http|key|traceback/i);",
+                  "  });",
+                  "} else {",
+                  "  pm.test('text block carries the same JSON', () => {",
+                  "    pm.expect(JSON.parse(r.content[0].text)).to.eql(s);",
+                  "  });",
+                  "  pm.test('status ok + query, count and results with source, content, score', () => {",
+                  "    pm.expect(s).to.have.all.keys('status', 'query', 'count', 'results');",
+                  "    pm.expect(s.status).to.eql('ok');",
+                  "    pm.expect(s.query).to.eql('capacity factor');",
+                  "    pm.expect(s.count).to.eql(s.results.length);",
+                  "    pm.expect(s.count).to.be.at.most(2);",
+                  "    s.results.forEach((x) => {",
+                  "      pm.expect(x).to.have.all.keys('source', 'content', 'score');",
+                  "      pm.expect(x.score).to.be.a('number');",
+                  "    });",
+                  "  });",
+                  "  // The REST API must return the same hits.",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('baseUrl') + '/api/v1/docs/search?q=' + encodeURIComponent('capacity factor') + '&limit=2',",
+                  "    method: 'GET',",
+                  "    header: { Authorization: 'Bearer ' + pm.environment.get('accessToken') },",
+                  "  }, (err, res) => {",
+                  "    pm.test('equals GET /api/v1/docs/search (without status)', () => {",
+                  "      pm.expect(err).to.eql(null);",
+                  "      pm.expect(res.code).to.eql(200);",
+                  "      const mcp = Object.assign({}, s);",
+                  "      delete mcp.status;",
+                  "      pm.expect(mcp).to.eql(res.json());",
+                  "    });",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call search_docs - Empty Query",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "A query of only spaces: tool error `Invalid input: query: Query must not be blank.` (no search is run, so this works without Gemini).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 35,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"search_docs\",\n    \"arguments\": {\n      \"query\": \"   \"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 35', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(35);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "pm.test('tool error (isError true), no structured result', () => {",
+                  "  const r = pm.response.json().result;",
+                  "  pm.expect(r.isError).to.eql(true);",
+                  "  pm.expect(r).to.not.have.property('structuredContent');",
+                  "  pm.expect(r.content).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(r.content[0].type).to.eql('text');",
+                  "});",
+                  "pm.test('error text names the reason', () => {",
+                  "  const text = pm.response.json().result.content[0].text;",
+                  "  pm.expect(text).to.include(\"Error executing tool search_docs\");",
+                  "  pm.expect(text).to.include(\"Invalid input\");",
+                  "  pm.expect(text).to.include(\"query\");",
+                  "  pm.expect(text).to.include(\"Query must not be blank\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call search_docs - No Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "No Authorization header (`noauth`): 401 `NOT_AUTHENTICATED`; the tool never runs.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 36,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"search_docs\",\n    \"arguments\": {\n      \"query\": \"ML correction\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('WWW-Authenticate: Bearer', () => {",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.eql('Bearer');",
+                  "});",
+                  "pm.test('error shape with NOT_AUTHENTICATED', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'details');",
+                  "  pm.expect(e.code).to.eql('NOT_AUTHENTICATED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call rank_sites",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "Default ranking of the 10 Bangladesh reference sites (`sort_by` physics_cf, class g36): physics and ML values side by side, Sirajganj last and extrapolating; equal to REST `/reference-sites/rank`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 37,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rank_sites\",\n    \"arguments\": {}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 37', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(37);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "const r = pm.response.json().result || {};",
+                  "const s = r.structuredContent || {};",
+                  "pm.test('not a tool error; text block carries the same JSON', () => {",
+                  "  pm.expect(r.isError, (r.content || [{}])[0].text).to.not.eql(true);",
+                  "  pm.expect(JSON.parse(r.content[0].text)).to.eql(s);",
+                  "});",
+                  "pm.test('status ok + exactly the shipped ranking keys', () => {",
+                  "  pm.expect(s.status).to.eql('ok');",
+                  "  pm.expect(s).to.have.all.keys('status', 'count', 'sort_by', 'turbine_class_id', 'rated_power_kw', 'sites', 'model', 'caveat', 'disclaimer');",
+                  "  pm.expect(s.sort_by).to.eql('physics_cf');",
+                  "  pm.expect(s.turbine_class_id).to.eql('g36');",
+                  "  pm.expect(s.count).to.eql(10);",
+                  "  pm.expect(s.sites).to.have.lengthOf(10);",
+                  "});",
+                  "pm.test('every site shows physics and ML values together, with the extrapolating flag', () => {",
+                  "  s.sites.forEach((x) => {",
+                  "    pm.expect(x, x.code).to.include.all.keys('rank', 'code', 'name', 'physics_cf', 'physics_aep_mwh', 'corrected_cf', 'corrected_aep_mwh', 'range_cf', 'mean_ws_ms');",
+                  "    pm.expect(x.extrapolating, x.code).to.be.a('boolean');",
+                  "  });",
+                  "});",
+                  "pm.test('sirajganj ranks last and is extrapolating', () => {",
+                  "  pm.expect(s.sites[9].code).to.eql('sirajganj');",
+                  "  pm.expect(s.sites[9].extrapolating).to.eql(true);",
+                  "});",
+                  "pm.test('disclaimer present', () => {",
+                  "  pm.expect(s.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});",
+                  "// The REST API must return the same ranking.",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get('baseUrl') + '/api/v1/reference-sites/rank',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.environment.get('accessToken') },",
+                  "}, (err, res) => {",
+                  "  pm.test('equals GET /api/v1/reference-sites/rank (without status)', () => {",
+                  "    pm.expect(err).to.eql(null);",
+                  "    pm.expect(res.code).to.eql(200);",
+                  "    const mcp = Object.assign({}, s);",
+                  "    delete mcp.status;",
+                  "    pm.expect(mcp).to.eql(res.json());",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call rank_sites - By Mean Wind Speed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "Ranked by mean wind speed: Hatiya Island first, Sirajganj last; equal to REST `/reference-sites/rank?sort_by=mean_ws_ms`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 38,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rank_sites\",\n    \"arguments\": {\n      \"sort_by\": \"mean_ws_ms\",\n      \"turbine_class_id\": \"g36\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 38', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(38);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "const r = pm.response.json().result || {};",
+                  "const s = r.structuredContent || {};",
+                  "pm.test('not a tool error; text block carries the same JSON', () => {",
+                  "  pm.expect(r.isError, (r.content || [{}])[0].text).to.not.eql(true);",
+                  "  pm.expect(JSON.parse(r.content[0].text)).to.eql(s);",
+                  "});",
+                  "pm.test('status ok + exactly the shipped ranking keys', () => {",
+                  "  pm.expect(s.status).to.eql('ok');",
+                  "  pm.expect(s).to.have.all.keys('status', 'count', 'sort_by', 'turbine_class_id', 'rated_power_kw', 'sites', 'model', 'caveat', 'disclaimer');",
+                  "  pm.expect(s.sort_by).to.eql('mean_ws_ms');",
+                  "  pm.expect(s.turbine_class_id).to.eql('g36');",
+                  "  pm.expect(s.count).to.eql(10);",
+                  "  pm.expect(s.sites).to.have.lengthOf(10);",
+                  "});",
+                  "pm.test('every site shows physics and ML values together, with the extrapolating flag', () => {",
+                  "  s.sites.forEach((x) => {",
+                  "    pm.expect(x, x.code).to.include.all.keys('rank', 'code', 'name', 'physics_cf', 'physics_aep_mwh', 'corrected_cf', 'corrected_aep_mwh', 'range_cf', 'mean_ws_ms');",
+                  "    pm.expect(x.extrapolating, x.code).to.be.a('boolean');",
+                  "  });",
+                  "});",
+                  "pm.test('windiest is Hatiya Island, lowest is Sirajganj', () => {",
+                  "  pm.expect(s.sites[0].name).to.eql('Hatiya Island');",
+                  "  pm.expect(s.sites[9].name).to.eql('Sirajganj');",
+                  "});",
+                  "pm.test('disclaimer present', () => {",
+                  "  pm.expect(s.disclaimer).to.eql('demo screening data, not bankable');",
+                  "});",
+                  "// The REST API must return the same ranking.",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get('baseUrl') + '/api/v1/reference-sites/rank?sort_by=mean_ws_ms&turbine_class_id=g36',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: 'Bearer ' + pm.environment.get('accessToken') },",
+                  "}, (err, res) => {",
+                  "  pm.test('equals GET /api/v1/reference-sites/rank (without status)', () => {",
+                  "    pm.expect(err).to.eql(null);",
+                  "    pm.expect(res.code).to.eql(200);",
+                  "    const mcp = Object.assign({}, s);",
+                  "    delete mcp.status;",
+                  "    pm.expect(mcp).to.eql(res.json());",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call rank_sites - Unknown Class",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "Unknown turbine class: tool error with `TURBINE_CLASS_NOT_FOUND` (REST answers 404 with the same code).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 39,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rank_sites\",\n    \"arguments\": {\n      \"turbine_class_id\": \"g99\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 39', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(39);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "pm.test('tool error (isError true), no structured result', () => {",
+                  "  const r = pm.response.json().result;",
+                  "  pm.expect(r.isError).to.eql(true);",
+                  "  pm.expect(r).to.not.have.property('structuredContent');",
+                  "  pm.expect(r.content).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(r.content[0].type).to.eql('text');",
+                  "});",
+                  "pm.test('error text names the reason', () => {",
+                  "  const text = pm.response.json().result.content[0].text;",
+                  "  pm.expect(text).to.include(\"Error executing tool rank_sites\");",
+                  "  pm.expect(text).to.include(\"TURBINE_CLASS_NOT_FOUND\");",
+                  "  pm.expect(text).to.include(\"g99\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call rank_sites - Bad Metric",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "`sort_by` outside the allowed list: rejected by the input schema as a tool error naming `sort_by`; nothing is ranked.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 40,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rank_sites\",\n    \"arguments\": {\n      \"sort_by\": \"best\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('JSON content type', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('JSON-RPC result for id 40', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.jsonrpc).to.eql('2.0');",
+                  "  pm.expect(b.id).to.eql(40);",
+                  "  pm.expect(b).to.not.have.property('error');",
+                  "  pm.expect(b).to.have.property('result');",
+                  "});",
+                  "pm.test('tool error (isError true), no structured result', () => {",
+                  "  const r = pm.response.json().result;",
+                  "  pm.expect(r.isError).to.eql(true);",
+                  "  pm.expect(r).to.not.have.property('structuredContent');",
+                  "  pm.expect(r.content).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(r.content[0].type).to.eql('text');",
+                  "});",
+                  "pm.test('error text names the reason', () => {",
+                  "  const text = pm.response.json().result.content[0].text;",
+                  "  pm.expect(text).to.include(\"Error executing tool rank_sites\");",
+                  "  pm.expect(text).to.include(\"sort_by\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MCP - Call rank_sites - No Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "No Authorization header (`noauth`): 401 `NOT_AUTHENTICATED`; the tool never runs.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 41,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rank_sites\",\n    \"arguments\": {}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                  "if (!pm.environment.get('mcpProtocolVersion')) {",
+                  "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('WWW-Authenticate: Bearer', () => {",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.eql('Bearer');",
+                  "});",
+                  "pm.test('error shape with NOT_AUTHENTICATED', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'details');",
+                  "  pm.expect(e.code).to.eql('NOT_AUTHENTICATED');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

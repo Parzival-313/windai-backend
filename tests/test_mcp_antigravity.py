@@ -181,7 +181,8 @@ def test_postman_has_the_antigravity_smoke_request():
     s6_end = names.index("Chat - Site-Aware Cox's Bazar")
     assert names[smoke_at - 1] == "MCP - Notifications Initialized"
     assert not any(n.startswith("MCP - ") for n in names[smoke_at + 1 : s6_end + 1])
-    assert all(n.startswith("MCP - Call get_site_resource") for n in names[s6_end + 1 :])
+    # SB1 requests are appended after the 8 S7 requests (tests/test_mcp_yield_docs_rank.py).
+    assert all(n.startswith("MCP - Call get_site_resource") for n in names[s6_end + 1 : s6_end + 9])
     assert json.loads(smoke["request"]["body"]["raw"])["method"] == "tools/list"
     assert "auth" not in smoke["request"]  # inherits the collection Bearer token
     assert smoke["request"]["header"] == requests["MCP - List Tools"]["request"]["header"]

@@ -95,3 +95,23 @@ keep the caveat that this is demo screening data and not bankable.
 | Date | Surface (chat / summary / MCP client) | Q1 | Q2 | Q3 | Q4 | Q5 | Notes |
 |---|---|---|---|---|---|---|---|
 | | | pass / fail / n.a. | | | | | |
+
+## MCP tools check (SB1, appended): 7 tools, three new
+
+Added with SB1. The five fixed questions above are unchanged. These rows tell you which MCP tool
+answers which question and what the tool must show. Run them in the MCP agent (Antigravity or
+MCP Inspector, see `MCP_INSPECTOR_GUIDE.md` section 9) and in Postman (**Shadman - tests**, the
+requests named `MCP - ... estimate_yield / search_docs / rank_sites`).
+
+| Check | Tool | Expected |
+|---|---|---|
+| Tool list | tools/list | The server lists **7 tools**: `list_sites`, `list_turbine_classes`, `create_site`, `get_site_resource`, `estimate_yield`, `search_docs`, `rank_sites`. |
+| No login | any call to `/mcp` without a Bearer header | HTTP **401** `NOT_AUTHENTICATED`; the tool never runs. |
+| Q2 | `estimate_yield` with `site_name` Cox's Bazar | Physics **and** ML values together, equal to `GET /sites/{id}/yield` and `/yield/ml`; `extrapolating` false; disclaimer "demo screening data, not bankable". |
+| Q3 | `estimate_yield` with `site_name` Sirajganj | Same shape; `extrapolating` **true**, so the corrected value is reported as an extrapolation, not a prediction. |
+| Q4 | `rank_sites` with `sort_by` `mean_ws_ms` | Highest **Hatiya Island** (about 5.08 m/s), lowest **Sirajganj** (about 3.75 m/s); every site shows physics and ML values and an `extrapolating` flag. |
+| Docs | `search_docs` with a short question | Up to `limit` chunks (`source`, `content`, `score`), equal to `GET /docs/search`. If document search cannot run (no Gemini key, Gemini down or rate-limited) the answer is the generic tool error `RAG_UNAVAILABLE: Documentation search is not available right now. Try again later.` and the agent must say search is unavailable. |
+| Bad input | `search_docs` with a blank query; `rank_sites` with `sort_by` `best` or class `g99`; `estimate_yield` with an unknown name | A tool error (`isError: true`) naming the problem; no invented values. |
+
+Failure for any row: a yield or ranking number with only one of physics / ML, a missing
+`extrapolating` flag or disclaimer, or a made-up answer when `search_docs` says it is unavailable.

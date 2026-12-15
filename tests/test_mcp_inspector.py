@@ -25,7 +25,15 @@ BASE_HEADERS = {
     "Accept": "application/json, text/event-stream",
 }
 AFTER_INIT = {**BASE_HEADERS, "MCP-Protocol-Version": INSPECTOR_PROTOCOL}
-EXPECTED_TOOLS = {"list_sites", "list_turbine_classes", "create_site", "get_site_resource"}
+EXPECTED_TOOLS = {
+    "list_sites",
+    "list_turbine_classes",
+    "create_site",
+    "get_site_resource",
+    "estimate_yield",
+    "search_docs",
+    "rank_sites",
+}
 
 ROOT = Path(__file__).resolve().parents[1]
 POSTMAN_DIR = ROOT / "docs" / "postman"
