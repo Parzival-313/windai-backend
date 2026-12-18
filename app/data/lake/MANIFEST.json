@@ -1,0 +1,13 @@
+{
+  "built_at": "2026-12-17T18:46:26.299249+00:00",
+  "tables": {
+    "reference_sites": {
+      "version": 1,
+      "rows": 40
+    },
+    "site_quarterly_wind": {
+      "version": 0,
+      "rows": 160
+    }
+  }
+}

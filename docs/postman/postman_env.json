@@ -1,0 +1,137 @@
+{
+  "name": "AEOLUS local",
+  "values": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "refreshToken",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "adminEmail",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "adminPassword",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "newAdminPassword",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "siteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "referenceState",
+      "value": "BD",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "docsQuery",
+      "value": "Why is ML correction higher than physics yield in Bangladesh?",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "rankMetric",
+      "value": "physics_cf",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "rankTurbineClass",
+      "value": "g36",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "whatIfCount",
+      "value": "20",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "whatIfTurbineClass",
+      "value": "g45",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "accessTokenExpiresAt",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "mcpProtocolVersion",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "mcpSiteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "coxBazarSiteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "sirajganjSiteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "designSiteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "proposalId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "mergeSiteA",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "mergeSiteB",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    }
+  ]
+}

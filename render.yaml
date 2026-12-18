@@ -1,0 +1,46 @@
+# Render Blueprint for the AEOLUS API (New > Blueprint, point it at this repo, branch `dev` or `main`).
+# Database: Neon Postgres (free, has PostGIS + pgvector); cache: Render Key Value (Redis).
+# Secrets are NOT stored here: Render asks for every `sync: false` value when you create the service.
+services:
+  - type: web
+    name: aeolus-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8000"            # the Dockerfile listens on 8000
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        sync: false              # Neon connection string, e.g. postgresql://USER:PASSWORD@ep-xxx.neon.tech/neondb?sslmode=require
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: aeolus-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false              # delete it from the dashboard after the first successful start
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false              # your frontend origin, e.g. https://aeolusai.vercel.app (no trailing slash, no *)
+      - key: NEO4J_URI
+        sync: false              # optional: Neo4j Aura URI; leave empty to run without the graph
+      - key: NEO4J_USER
+        sync: false
+      - key: NEO4J_PASSWORD
+        sync: false
+  - type: keyvalue
+    name: aeolus-redis
+    plan: free
+    ipAllowList: []              # only services in this account can connect

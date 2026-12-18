@@ -1,0 +1,11 @@
+{
+  "assumption_label": "illustrative assumption, not Bangladesh market data",
+  "currency": "BDT",
+  "capex_bdt_per_mw": 180000000.0,
+  "fixed_opex_bdt_per_mw_year": 4500000.0,
+  "variable_opex_bdt_per_mwh": 0.0,
+  "tariff_bdt_per_mwh": 12000.0,
+  "discount_rate": 0.1,
+  "project_life_years": 20,
+  "degradation_per_year": 0.005
+}
