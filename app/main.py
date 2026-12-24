@@ -21,11 +21,13 @@ from app.api.routers import (
     anomaly_lab,
     auth,
     chat,
+    demand,
     docs,
     financials,
     health,
     insights,
     reference_sites,
+    showcase,
     site_design,
     sites,
     turbines,
@@ -39,7 +41,7 @@ from app.core.rate_limit import limiter, rate_limit_exceeded_handler
 from app.db.session import get_sessionmaker
 from app.mcp_server import build_mcp_asgi_app
 from app.mcp_servers import build_extra_mcp_apps
-from app.services import auth_service, ml_service
+from app.services import auth_service, ml_service, showcase_live
 
 logger = logging.getLogger("app")
 
@@ -106,6 +108,8 @@ def create_app() -> FastAPI:
             response = await call_next(request)
         finally:
             request_id_var.reset(token)
+        ms = round((time.perf_counter() - start) * 1000, 1)
+        showcase_live.traffic.add(response.status_code, ms)
         response.headers["X-Request-ID"] = rid
         logger.info(
             "request",
@@ -114,7 +118,7 @@ def create_app() -> FastAPI:
                 "method": request.method,
                 "path": request.url.path,
                 "status": response.status_code,
-                "ms": round((time.perf_counter() - start) * 1000, 1),
+                "ms": ms,
             },
         )
         return response
@@ -134,6 +138,9 @@ def create_app() -> FastAPI:
     app.include_router(financials.router, prefix=API_PREFIX)
     app.include_router(agents.router, prefix=API_PREFIX)
     app.include_router(insights.router, prefix=API_PREFIX)
+    app.include_router(demand.router, prefix=API_PREFIX)
+    app.include_router(showcase.router, prefix=API_PREFIX)
+    app.include_router(showcase.admin, prefix=API_PREFIX)
 
     # MCP (Streamable HTTP) at exactly `/mcp`, outside API_PREFIX. The SDK app has one route;
     # it is added to our router rather than mounted so `/mcp` matches without a redirect and

@@ -1,0 +1,36 @@
+# Demand response in AEOLUS
+
+## What it does
+
+AEOLUS forecasts Bangladesh's national electricity demand for the next day, hour by hour. It then plans which flexible
+use can move to a better hour: irrigation pumps, electric three-wheeler charging, cooling of large buildings, and factories,
+water pumps and cold stores. It is advice only. AEOLUS does not control any equipment.
+
+## Forecast and its accuracy
+
+The forecast uses seven days of demand from the public log of Power Grid Bangladesh PLC, the weather forecast, the date and
+Eid. It was trained on data up to December 2025 and tested on 340 days of 2026 that it had never seen. The average error was
+3.7 percent. Guessing the same as yesterday gave 6.2 percent. The band shown around the forecast held 70 percent of hours.
+
+## Simulated result
+
+With 1,050 MW of flexible use enabled, the plan lowered the daily peak by 463 MW on average and avoided 518 GWh of 3,666 GWh
+of power cuts, or 14 percent. The peak became worse on 5 of 340 days. The fixed rule "avoid 5 pm to 11 pm" lowered it by 48 MW
+and made it worse on 143 days. These are simulations on real grid data, not results of a pilot.
+
+## Cost and payback
+
+Set-up is estimated at BDT 25.8 billion, from a US median of 200 dollars per kW. The value is about BDT 5.5 billion a year.
+Payback is about 6.2 years, between 2.2 and 12.5. Payments to users are not included.
+
+## Grid checks
+
+A plan is shown only when five checks pass: each load gets its full daily energy; no load runs outside its allowed hours or
+above its power limit; there is no higher peak; no hourly change is steeper than the grid already had; and the load added in one hour
+stays under 900 MW.
+
+## Limits
+
+There is no pilot, customer or expert review yet. The sizes and usual hours of flexible loads are estimates. Local cable limits
+are not known. Shifting use does not lower CO2 by itself, because coal often fills the night; wind and solar power do.
+Farmers on the low-voltage tariff pay one flat price, so moving their use does not lower their bill today.

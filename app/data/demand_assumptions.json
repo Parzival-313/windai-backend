@@ -1,0 +1,76 @@
+{
+  "gridLogUrl": "https://erp.powergrid.gov.bd/web/generations/view_generations",
+  "cities": [
+    {"name": "Dhaka", "lat": 23.81, "lon": 90.41, "share": 0.45},
+    {"name": "Chattogram", "lat": 22.36, "lon": 91.8, "share": 0.2},
+    {"name": "Rajshahi", "lat": 24.37, "lon": 88.6, "share": 0.2},
+    {"name": "Khulna", "lat": 22.82, "lon": 89.55, "share": 0.15}
+  ],
+  "suggestedDays": [
+    {"day": "2026-04-22", "why": "Irrigation season, hot evening"},
+    {"day": "2026-08-30", "why": "Load shedding all day"},
+    {"day": "2026-10-12", "why": "Power cuts near the yearly average"},
+    {"day": "2026-12-15", "why": "A calm winter day"}
+  ],
+  "loads": [
+    {
+      "key": "irrigation", "name": "Irrigation pumps", "mw": 500, "max": 2000, "limit": 1.6,
+      "months": [1, 2, 3, 4, 5],
+      "usualShape": [0.6, 0.6, 0.6, 0.6, 0.6, 0.7, 0.9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.9, 0.8, 0.7],
+      "allowedHours": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 23],
+      "basis": "A quarter of the 2,000 MW that a Power Development Board official says could leave the evening peak.",
+      "source": "BSS, 16 January 2026", "url": "https://www.bssnews.net/news/351750"
+    },
+    {
+      "key": "rickshaws", "name": "Electric three-wheeler charging", "mw": 250, "max": 1000, "limit": 1.5,
+      "months": null,
+      "usualShape": [1, 1, 1, 0.9, 0.7, 0.5, 0.3, 0.1, 0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.2, 0.4, 0.6, 0.8, 1, 1, 1],
+      "allowedHours": [0, 1, 2, 3, 4, 5, 6, 7, 8, 23],
+      "basis": "A quarter of about 1,000 MW. Drivers work by day, so charging stays between 11 pm and 9 am.",
+      "source": "Dhaka Tribune, 18 January 2026", "url": "https://www.dhakatribune.com/bangladesh/401230/millions-of-battery-vehicles-fuel-power-theft"
+    },
+    {
+      "key": "cooling", "name": "Air conditioning in large buildings", "mw": 150, "max": 600, "limit": 1.3,
+      "months": [4, 5, 6, 7, 8, 9, 10],
+      "usualShape": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.9, 1, 1, 1, 1, 1, 1, 0.9, 0.7, 0.5, 0],
+      "allowedHours": [13, 14, 15, 16, 17, 18, 19, 20, 21, 22],
+      "basis": "3 % of the lowest estimate of the air-conditioning load (4,000 to 6,000 MW), rounded up. Rooms are cooled a little earlier.",
+      "source": "The Business Standard, 24 February 2025", "url": "https://www.tbsnews.net/bangladesh/energy/energy-adviser-warns-load-shedding-areas-excessive-ac-use-1077446"
+    },
+    {
+      "key": "industry", "name": "Factories, water pumps and cold stores", "mw": 150, "max": 600, "limit": 1.4,
+      "months": null,
+      "usualShape": [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.8, 0.9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.9, 0.9, 0.8],
+      "allowedHours": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 23],
+      "basis": "Below the 200 MW the Power Development Board says it already moves by staggering factory holidays.",
+      "source": "BPDB Annual Report 2024-25", "url": "https://drive.usercontent.google.com/download?id=1iydhcFHm7YLBYJAZVYhFbBGd7LHB_zaE&export=download&confirm=t"
+    }
+  ],
+  "maxAddedMw": {"value": 900, "basis": "Our limit on load added in any one hour, about 5 % of the national peak."},
+  "fuel": {
+    "oilBdtPerKwh": {"value": 18.0, "source": "IEEFA, May 2026 (financial year 2024-25)", "url": "https://ieefa.org/sites/default/files/2026-05/Fostering%20Bangladesh%E2%80%99s%20energy%20transition.pdf"},
+    "coalBdtPerKwh": {"value": 7.24, "source": "IEEFA, May 2026 (financial year 2024-25)", "url": "https://ieefa.org/sites/default/files/2026-05/Fostering%20Bangladesh%E2%80%99s%20energy%20transition.pdf"},
+    "gasBdtPerKwh": {"value": 3.45, "source": "bdnews24, 31 August 2026", "url": "https://bdnews24.com/bangladesh/c4726c3d49b9"},
+    "importedGasBdtPerKwh": {"value": 21.0, "source": "IEEFA, May 2026, and the LNG price of 23 December 2026 (our calculation)", "url": "https://ieefa.org/sites/default/files/2026-05/Fostering%20Bangladesh%E2%80%99s%20energy%20transition.pdf"},
+    "oilKgPerKwh": {"value": 0.65, "source": "Bangladesh's report to the UN (2023), IPCC fuel factors", "url": "https://unfccc.int/sites/default/files/resource/Updated%20BUR1%20Report_15_11_2023.pdf"},
+    "coalKgPerKwh": {"value": 0.96, "source": "Bangladesh's report to the UN (2023), 36 % plant efficiency assumed", "url": "https://unfccc.int/sites/default/files/resource/Updated%20BUR1%20Report_15_11_2023.pdf"},
+    "gasKgPerKwh": {"value": 0.47, "source": "Bangladesh's report to the UN (2023), 43.4 % plant efficiency", "url": "https://unfccc.int/sites/default/files/resource/Updated%20BUR1%20Report_15_11_2023.pdf"}
+  },
+  "programme": {
+    "enableUsdPerKw": {"value": 200, "low": 70, "high": 400, "source": "Lawrence Berkeley National Laboratory, 2015: median of 56 US systems", "url": "https://www.osti.gov/servlets/purl/1373278"},
+    "runUsdPerKwYear": {"value": 10.8, "source": "RMI, 2024: upper estimate for Delhi", "url": "https://rmi.org/wp-content/uploads/dlm_uploads/2024/07/transforming_delhis_power_grid.pdf"},
+    "bdtPerUsd": {"value": 122.8, "source": "Implied by IEEFA's subsidy figure in both currencies (386.7 billion BDT = 3.15 billion USD)"}
+  },
+  "tariffs": {
+    "source": "BERC order of 3 June 2026",
+    "url": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-bpdb/2026/7/c6120d83-4390-4030-80f6-73f24145015d.pdf",
+    "peakHours": "5 pm to 11 pm",
+    "classes": [
+      {"key": "industry", "name": "Factory, 11 kV", "offPeak": 11.56, "peak": 16.06},
+      {"key": "office", "name": "Office or shop, 11 kV", "offPeak": 12.54, "peak": 17.41},
+      {"key": "charging", "name": "Rickshaw charging station, 11 kV", "offPeak": 10.18, "peak": 14.14},
+      {"key": "pumps", "name": "Irrigation pumps, 11 kV", "offPeak": 6.64, "peak": 9.23},
+      {"key": "smallPumps", "name": "Small irrigation pump, low voltage", "offPeak": 6.04, "peak": 6.04}
+    ]
+  }
+}

@@ -113,6 +113,16 @@ AGENTS: dict[str, ChatAgent] = {
             ),
         ),
         ChatAgent(
+            "grid",
+            "Grid agent",
+            "the national grid: electricity demand, evening peak, load shedding or power cuts, "
+            "demand response, shifting load, irrigation or rickshaw charging times",
+            "You plan demand response for Bangladesh's grid with plan_demand. Say which hours to "
+            "use less and more, the peak cut, and that it is advice from public data. Moving load "
+            "does not by itself cut CO2, because coal plants often fill the night.",
+            ("plan_demand",),
+        ),
+        ChatAgent(
             "docs",
             "Knowledge agent",
             "how AEOLUS works: methods, data sources, assumptions, accuracy, limits",
@@ -151,6 +161,7 @@ _COMMON = (
 )
 
 TOOL_LABELS = {
+    "plan_demand": "Planning electricity demand",
     "list_sites": "Looking up your sites",
     "get_resource": "Reading wind data",
     "get_yield": "Calculating energy yield",
@@ -229,6 +240,11 @@ _ROUTER_PROMPT = (
 
 # Order matters: a design request often also mentions a budget, a site or a ranking word.
 _RULES: tuple[tuple[str, str], ...] = (
+    (
+        "grid",
+        r"\b(demand response|load.?shed\w*|power cuts?|blackouts?|evening peak|peak demand"
+        r"|national grid|electricity demand|shift\w* (the )?(load|demand)|rickshaws?|irrigation)\b",
+    ),
     (
         "design",
         r"\b(create|make|build|design|add|merge|delete|remove|duplicate)\b.*\b(sites?|farms?)\b"

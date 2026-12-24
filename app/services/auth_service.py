@@ -74,7 +74,7 @@ def create_admin(db: Session, email: str, password: str) -> User:
     validate_new_credentials(email, password)
     if user_count(db) > 0:
         raise ConflictError("An admin user already exists.", code="ADMIN_EXISTS")
-    user = User(email=email, password_hash=security.hash_password(password))
+    user = User(email=email, password_hash=security.hash_password(password), role="super_admin")
     db.add(user)
     db.commit()
     return user
@@ -89,6 +89,18 @@ def reset_password(db: Session, new_password: str) -> User:
         raise AppError("No admin user exists yet; run create-admin first.", code="NO_ADMIN")
     user.password_hash = security.hash_password(new_password)
     _revoke_all(db, user.id)
+    db.commit()
+    return user
+
+
+def set_role(db: Session, email: str, role: str) -> User:
+    user = db.scalar(select(User).where(User.email == normalize_email(email)))
+    if user is None:
+        raise AppError("No user has that email address.", code="USER_NOT_FOUND")
+    others = select(func.count()).where(User.role == "super_admin", User.id != user.id)
+    if role != "super_admin" and user.role == "super_admin" and not db.scalar(others):
+        raise ConflictError("The last super admin cannot lose that role.", code="LAST_SUPER_ADMIN")
+    user.role = role
     db.commit()
     return user
 

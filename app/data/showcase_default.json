@@ -1,0 +1,328 @@
+{
+ "title": "AEOLUS",
+ "tagline": "Fewer power cuts in Bangladesh, by using electricity at better hours",
+ "teamName": "",
+ "sections": [
+  {
+   "id": "problem",
+   "part": "pitch",
+   "title": "Bangladesh cut power on {{dr.cutDays}} of {{dr.days}} days this year",
+   "lead": "{{dr.outageGwh}} GWh was never supplied. Oil plants, the dearest on the grid, rise from {{dr.oilDawnMw}} MW at dawn to {{dr.oilEveningMw}} MW at night.",
+   "body": "<ul><li>Homes, farms and factories sit through the cuts.</li><li>The state pays: BDT 386.7 billion in power subsidies in 2024-25 (<a href=\"https://ieefa.org/sites/default/files/2026-05/Fostering%20Bangladesh%E2%80%99s%20energy%20transition.pdf\">IEEFA</a>).</li></ul>",
+   "visual": "dr-profile",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "solution",
+   "part": "pitch",
+   "title": "Some electricity use can wait a few hours",
+   "lead": "AEOLUS finds the right hours, the day before, and checks that the grid can take it.",
+   "body": "<p>Pumps, rickshaw batteries, cold stores and cooling need energy, not a fixed hour.</p>",
+   "visual": "dr-steps",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "demo",
+   "part": "pitch",
+   "title": "Try it on a real day",
+   "lead": "Usage, forecast, control, savings: pick a day and watch the plan.",
+   "body": "",
+   "visual": "dr-demo",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "traction",
+   "part": "pitch",
+   "title": "Tested on {{dr.days}} days it had never seen",
+   "lead": "{{dr.outageAvoidedPct}} % less electricity cut off, and {{dr.peakCutMw}} MW off the daily peak.",
+   "body": "<ul><li>Planned from the day before, then scored on what the power plants really did.</li><li>This is a simulation on real grid data. We have no pilot, customers or revenue yet.</li></ul>",
+   "visual": "dr-proof",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "why-now",
+   "part": "pitch",
+   "title": "Three things changed in 2026",
+   "lead": "Demand hit a record, night power got cheaper, and the meters are in place.",
+   "body": "<ul><li><strong>19,027 MW</strong>: record demand on 27 August, with a 3,757 MW shortfall that month (<a href=\"https://ieefa.org/sites/default/files/2026-11/Household%20space%20cooling%20energy%20demand%20in%20Bangladesh.pdf\">IEEFA</a>).</li><li><strong>Tk 9.05 against 14.14</strong>: since June, charging stations pay far less at 5-9 am than in the evening (<a href=\"https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-bpdb/2026/7/c6120d83-4390-4030-80f6-73f24145015d.pdf\">BERC</a>).</li><li><strong>8.75 million</strong> prepaid meters are installed (<a href=\"https://www.bssnews.net/special-stories/405552\">BSS</a>).</li></ul>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "market",
+   "part": "pitch",
+   "title": "Start with 1,050 MW that can move",
+   "lead": "That is a quarter of the pumps and rickshaw charging, plus a small part of cooling and factories.",
+   "body": "<table><thead><tr><th>Step</th><th>Flexible power</th><th>Yearly fee at BDT 600 per kW</th></tr></thead><tbody><tr><td>First programme</td><td>1,050 MW</td><td>BDT 630 million</td></tr><tr><td>Four times larger</td><td>4,200 MW</td><td>BDT 2.5 billion</td></tr></tbody></table><p>The fee is our assumption, not a quoted price. Bangladesh has over 50 million electricity customers (<a href=\"https://www.bssnews.net/special-stories/405552\">BSS</a>).</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "business-model",
+   "part": "pitch",
+   "title": "Utilities would pay for power that really moves",
+   "lead": "A yearly fee per kilowatt that takes part, measured at the meter.",
+   "body": "<p>Users gain too: a factory on 11 kV saves Tk 4.50 for each kWh it moves out of the evening.</p>",
+   "visual": "dr-bill",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "competition",
+   "part": "pitch",
+   "title": "Others sell this abroad. Here, a notice does the job",
+   "lead": "We found no paid or measured programme in Bangladesh.",
+   "body": "<table><thead><tr><th></th><th>Works from</th><th>Checked on Bangladesh's grid log</th><th>Also plans wind farms</th></tr></thead><tbody><tr><td>Today: public appeals</td><td>A fixed 11 pm to 7 am rule</td><td>Yes, by us: {{dr.rulePeakCutMw}} MW off the peak</td><td>No</td></tr><tr><td><a href=\"https://uplight.com/press/tata-power-and-autogrid-expand-ai-enabled-smart-energy-management-in-mumbai-supporting-indias-net-zero-goals/\">AutoGrid (Uplight)</a></td><td>Utility software, used in Mumbai</td><td>None found</td><td>None found</td></tr><tr><td><a href=\"https://www.enelx.com/ie/en/resources/blog/celebrating-10-gw-of-flexibility\">Enel X</a></td><td>Pays firms to cut load, 14 countries</td><td>None found</td><td>None found</td></tr><tr><td><a href=\"https://gridbeyond.com/about-us/\">GridBeyond</a></td><td>Software that runs factories and batteries</td><td>None found</td><td>None found</td></tr><tr><td><strong>AEOLUS</strong></td><td>A new plan each day</td><td>Yes: {{dr.peakCutMw}} MW off the peak</td><td>Yes</td></tr></tbody></table><p>From a short web search in December 2026, not a full review. These companies have years of field experience; we have none yet.</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "advantage",
+   "part": "pitch",
+   "title": "The fixed rule makes the peak worse on {{dr.ruleWorseDays}} of {{dr.days}} days",
+   "lead": "A new plan each day does so on {{dr.worseDays}}. Same days, same loads, same scoring.",
+   "body": "",
+   "visual": "dr-methods",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "go-to-market",
+   "part": "pitch",
+   "title": "One utility, watch first, then move 10 MW",
+   "lead": "We ask for data before we ask for trust.",
+   "body": "<ol><li><strong>Weeks 1-4, watch only.</strong> We send plans, nobody acts, and we compare them with the meters.</li><li><strong>Months 2-4, 10 MW.</strong> Licensed charging stations and 11 kV factories, which already pay evening prices.</li><li><strong>Year 1, 100 MW.</strong> Add irrigation before the January season.</li></ol><p>No utility has agreed yet. The biggest risk is that small pump owners pay one flat price, so they gain nothing until that tariff changes.</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "team",
+   "part": "pitch",
+   "title": "The people behind AEOLUS",
+   "lead": "",
+   "body": "",
+   "visual": "team",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "vision",
+   "part": "pitch",
+   "title": "Demand that follows the wind",
+   "lead": "The same tool shows where to build wind farms and when to use what they make.",
+   "body": "<p>Shifting demand cuts power cuts, not carbon: coal often fills the night. Clean power does the rest, so AEOLUS plans both.</p>",
+   "visual": "dr-wind",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "overview",
+   "part": "product",
+   "title": "Product overview",
+   "lead": "AEOLUS helps Bangladesh plan wind power and use electricity at better hours.",
+   "body": "<h3>What it does</h3><ul><li><strong>Demand response:</strong> forecasts the next day's national demand by the hour, plans which flexible use to move, checks the plan against grid limits, and scores it.</li><li><strong>Wind planning:</strong> searches the Bay of Bengal for sites, lays out turbines on a 2D map and a 3D model, and estimates energy and cost.</li><li><strong>AI agents:</strong> answer questions in plain language, call the same tested tools, and can operate the dashboard.</li></ul><h3>Who it is for</h3><table><thead><tr><th>User</th><th>What they need</th><th>What they get</th></tr></thead><tbody><tr><td>Grid and utility planners</td><td>Fewer power cuts in the evening</td><td>Tomorrow's plan, hour by hour</td></tr><tr><td>Factories, charging stations, pump owners</td><td>A lower bill</td><td>The hours to use, and what they save</td></tr><tr><td>Energy agencies and investors</td><td>Where wind could work</td><td>A ranked, explained shortlist</td></tr><tr><td>Students and researchers</td><td>Data they can check</td><td>Open methods, sources and an API</td></tr></tbody></table><h3>Main uses</h3><ol><li>Plan tomorrow evening.</li><li>Replay a bad day and see what would have helped.</li><li>Find and compare wind sites.</li><li>Ask the AI, then check its numbers.</li></ol>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "features",
+   "part": "product",
+   "title": "Feature matrix",
+   "lead": "The first table is read from the running system. The second is our plan.",
+   "body": "<h3>Next</h3><table><thead><tr><th>Feature</th><th>Status</th></tr></thead><tbody><tr><td>Messages to users in Bangla by SMS</td><td>Upcoming</td></tr><tr><td>Plans for one distribution area instead of the whole country</td><td>Upcoming: needs utility data</td></tr><tr><td>Measuring each user's response at the meter</td><td>Planned</td></tr><tr><td>A year of measured wind at sea</td><td>Planned: needs a partner</td></tr></tbody></table>",
+   "visual": "features",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "roadmap",
+   "part": "product",
+   "title": "Product roadmap",
+   "lead": "",
+   "body": "<table><thead><tr><th>When</th><th>Goal</th><th>How we will know</th></tr></thead><tbody><tr><td>Next 3 months</td><td>Watch-only trial with one utility</td><td>Forecast error on their own area</td></tr><tr><td>3 to 12 months</td><td>10 MW pilot, then 100 MW</td><td>Metered kW moved, against a comparison group</td></tr><tr><td>After 1 year</td><td>National programme; wind and demand planned together</td><td>GWh of power cuts avoided</td></tr></tbody></table>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "architecture",
+   "part": "technical",
+   "title": "Architecture",
+   "lead": "One web page, one API, two data stores. The same services feed the dashboard, the AI agents and this page.",
+   "body": "",
+   "visual": null,
+   "diagram": "flowchart LR\n  subgraph UI[\"Screens\"]\n    D[\"Dashboard: 2D map, 3D model, reports\"]\n    P[\"Docs page and grid demo\"]\n  end\n  subgraph API[\"FastAPI server\"]\n    R[\"Routes: sign-in, rate limits, validation\"]\n    A[\"AI agents\"]\n    S[\"Services: demand, wind, finance, sites\"]\n    M[\"MCP tools for other AI assistants\"]\n  end\n  subgraph DB[\"Data\"]\n    PG[(\"PostgreSQL + PostGIS + pgvector\")]\n    RD[(\"Redis cache\")]\n    F[\"Saved data: grid log, sea grid, trained weights\"]\n  end\n  subgraph EX[\"Outside sources\"]\n    G[\"Grid operator's hourly log\"]\n    W[\"Open-Meteo weather\"]\n    L[\"Groq language models\"]\n  end\n  D --> R\n  P --> R\n  R --> S\n  R --> A\n  A --> S\n  M --> S\n  S --> PG\n  S --> RD\n  S --> F\n  S --> G\n  S --> W\n  A --> L",
+   "hidden": false
+  },
+  {
+   "id": "data-flow",
+   "part": "technical",
+   "title": "Data flow",
+   "lead": "From the meter readings of the grid to a checked plan, and back again.",
+   "body": "",
+   "visual": null,
+   "diagram": "flowchart TB\n  I[\"Usage: 7 days of hourly demand + weather forecast\"] --> C[\"Clean: drop rows that do not add up\"]\n  C --> F[\"AI forecast: 24 hours + usual error\"]\n  F --> O[\"Control: move flexible use\"]\n  O --> K{\"5 grid checks\"}\n  K -- fail --> X[\"Smaller plan, or none shown\"]\n  K -- pass --> V[\"A person reads the plan\"]\n  V --> S[\"Savings: scored on real plant output\"]\n  S -. \"next day's data\" .-> I",
+   "hidden": false
+  },
+  {
+   "id": "stack",
+   "part": "technical",
+   "title": "Technology stack",
+   "lead": "",
+   "body": "<table><thead><tr><th>Layer</th><th>What we use</th></tr></thead><tbody><tr><td>Screens</td><td>HTML, CSS and JavaScript modules, no build step; MapLibre for the map, Three.js for 3D</td></tr><tr><td>Server</td><td>Python 3.12, FastAPI, SQLAlchemy, Pydantic, Celery</td></tr><tr><td>Data</td><td>PostgreSQL 16 with PostGIS and pgvector, Redis, Delta Lake read by DuckDB, Neo4j (optional)</td></tr><tr><td>AI</td><td>Our own demand forecast in NumPy; language models from Groq; Gemini embeddings; LangGraph for the advisor</td></tr><tr><td>Hosting</td><td>Docker; Render for the API, Neon for the database, Vercel for the pages</td></tr></tbody></table>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "api",
+   "part": "technical",
+   "title": "API documentation",
+   "lead": "{{live.endpoints}} endpoints, read from the running server.",
+   "body": "<h3>Try one</h3><pre>POST /api/v1/demand/plan\n{\"day\": \"2026-08-30\", \"windMw\": 200}</pre><p>The same input always returns the same <code>planId</code>, so anyone can repeat a result.</p><h3>Sign-in</h3><p>Endpoints marked with a lock need <code>Authorization: Bearer &lt;token&gt;</code> from <code>POST /api/v1/auth/login</code>. Errors always look like <code>{\"error\": {\"code\", \"message\", \"details\"}}</code>.</p><h3>APIs we use</h3><table><thead><tr><th>API</th><th>For</th></tr></thead><tbody><tr><td>Power Grid Bangladesh hourly log (public web page)</td><td>Demand, fuel mix, load shedding</td></tr><tr><td>Open-Meteo</td><td>Temperature and wind forecasts</td></tr><tr><td>Groq</td><td>Language models</td></tr><tr><td>Google Gemini</td><td>Embeddings for document search</td></tr></tbody></table>",
+   "visual": "api",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "data-layer",
+   "part": "technical",
+   "title": "Data layer",
+   "lead": "Public sources, kept with their limits.",
+   "body": "<table><thead><tr><th>Data</th><th>Source</th><th>Size</th></tr></thead><tbody><tr><td>Hourly demand, fuel and load shedding</td><td><a href=\"https://erp.powergrid.gov.bd/web/generations/view_generations\">Power Grid Bangladesh PLC</a></td><td>November 2023 to today; about 27,500 hours</td></tr><tr><td>Day-ahead temperature forecasts</td><td>Open-Meteo, four cities</td><td>From February 2024</td></tr><tr><td>Wind at sea</td><td>ERA5 and Global Wind Atlas</td><td>3,615 cells in the study area</td></tr><tr><td>Users, sites, turbines</td><td>Entered in the app</td><td>{{live.sites}} sites, {{live.turbines}} turbines</td></tr></tbody></table><h3>Reading and cleaning</h3><ul><li>The newest days are read from the operator's public page at most once an hour; its robots file allows this.</li><li>A row whose fuels do not add up to its total is dropped. 112 such rows were removed.</li><li>The load-shedding column is in the page's source but not shown on the page. Its August values match press reports.</li></ul><h3>Privacy</h3><p>Grid data is national, with no person or household in it. We store an email address and a scrambled password for each account. This page counts visits per day and nothing about the visitor.</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "ai-layer",
+   "part": "technical",
+   "title": "AI layer",
+   "lead": "The AI predicts and explains. Tested code does the sums.",
+   "body": "<h3>Demand forecast</h3><ul><li>A linear model and six small neural networks, averaged. Inputs: seven days of demand, the weather forecast, the date, Eid.</li><li>Trained on {{dr.trainDays}} days up to December 2025. Settings were chosen on July to December 2025. 2026 was used only for the test.</li><li>Average error {{dr.errorPct}} %, against {{dr.yesterdayErrorPct}} % for \"same as yesterday\".</li></ul><h3>Language models</h3><p>A main agent picks one or two of {{live.agents}} specialists. They may only call our tools. Document answers come from {{live.knowledgeChunks}} indexed passages, found by meaning (RAG), and name their source file.</p><h3>Explaining a result</h3><ul><li>Each plan lists the hours, loads and checks behind it.</li><li>The graph of sites and turbines (Neo4j) is optional, and off unless it is configured.</li></ul>",
+   "visual": "agents",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "performance",
+   "part": "technical",
+   "title": "Performance and scalability",
+   "lead": "A one-day plan is arithmetic on 24 hours, so it is cheap to run.",
+   "body": "<ul><li>The full test of {{dr.days}} days takes a few seconds. Its result is saved, and an automatic check recomputes it.</li><li>Live grid data is shared through Redis: 1,000 visitors cause one read an hour.</li><li>The API keeps no session, so more copies can run side by side. Rate limits are per server today and would need Redis then.</li><li>On the free hosting plan the first visit after a quiet time can take up to a minute.</li></ul><p>We have not run a large load test.</p>",
+   "visual": "health",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "security",
+   "part": "technical",
+   "title": "Security and safety",
+   "lead": "AEOLUS advises. It cannot switch anything on or off.",
+   "body": "<h3>Grid safety</h3><ul><li>Every plan passes five checks by separate code, or it is not shown: full energy, allowed hours and power limits, no higher peak, no steeper change, a cap on added load.</li><li>No link to meters, breakers or plants. A person decides.</li><li>Hospitals, water supply for homes and other critical users are not in any flexible group.</li></ul><h3>Cyber security</h3><ul><li>Passwords are hashed with Argon2. Access tokens last 30 minutes; a reused refresh token closes the whole session.</li><li>Roles: only admins can edit this page. While it is closed, the server sends no content.</li><li>Input is validated, sign-in and planning are rate-limited, and edited text is rebuilt from a short list of safe tags.</li><li>Database tools given to AI assistants are read-only.</li></ul><h3>Not done yet</h3><p>No outside security test and no certification such as ISO 27001. A utility would need both before any automatic control.</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "analytics",
+   "part": "technical",
+   "title": "Analytics",
+   "lead": "What we count today, and what a pilot must count.",
+   "body": "<table><thead><tr><th>Measure</th><th>Now</th></tr></thead><tbody><tr><td>Power cuts avoided</td><td>{{dr.outageAvoidedGwh}} GWh, simulated on 2026</td></tr><tr><td>Peak cut</td><td>{{dr.peakCutMw}} MW, simulated</td></tr><tr><td>Forecast error</td><td>{{dr.errorPct}} %</td></tr><tr><td>Accounts, saved sites, turbines</td><td>{{live.users}}, {{live.sites}}, {{live.turbines}}</td></tr><tr><td>Kilowatts moved at the meter</td><td>Needs a pilot</td></tr><tr><td>Users who follow the plan</td><td>Needs a pilot</td></tr></tbody></table>",
+   "visual": "views",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "contributors",
+   "part": "technical",
+   "title": "Team and contributors",
+   "lead": "",
+   "body": "",
+   "visual": "team",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "changelog",
+   "part": "technical",
+   "title": "Changelog",
+   "lead": "Every published version of this page.",
+   "body": "<h3>Product</h3><table><thead><tr><th>Date</th><th>Change</th></tr></thead><tbody><tr><td>25 December 2026</td><td>Demand response, grid agent, this page</td></tr><tr><td>25 December 2026</td><td>Sea Atlas, monthly wind reports, AI bar</td></tr><tr><td>24 December 2026</td><td>AI advisor and forecast panels</td></tr><tr><td>18 December 2026</td><td>AI site design and wind map</td></tr></tbody></table>",
+   "visual": "changelog",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "impact",
+   "part": "proof",
+   "title": "Who gains, and by how much",
+   "lead": "Impact: less electricity cut off, from a measured starting point.",
+   "body": "<table><thead><tr><th>Question</th><th>Answer</th><th>Kind</th></tr></thead><tbody><tr><td>Who has the problem?</td><td>Everyone cut off in the evening; the utility that burns oil</td><td>Measured</td></tr><tr><td>Starting point</td><td>{{dr.outageGwh}} GWh cut off on {{dr.days}} days of 2026</td><td>Measured by the grid operator</td></tr><tr><td>Improvement</td><td>{{dr.outageAvoidedGwh}} GWh less ({{dr.outageAvoidedPct}} %)</td><td>Simulated on those days</td></tr><tr><td>Peak</td><td>{{dr.peakCutMw}} MW lower on average</td><td>Simulated</td></tr><tr><td>Fuel cost</td><td>BDT {{dr.extraFuelBdt}} more, because more people get power</td><td>Simulated</td></tr><tr><td>Value</td><td>BDT {{dr.valueBdt}} a year, counting each kWh no longer cut off at the cost of oil power</td><td>Calculated</td></tr><tr><td>CO2</td><td>{{dr.extraCo2Kt}} thousand tonnes more, unless clean power fills the gap</td><td>Calculated</td></tr></tbody></table><h3>Can people take part?</h3><ul><li>It needs a message and a clock, not new hardware, for pumps and charging.</li><li>The page is free, works on a phone, and needs no account.</li><li>Farmers on the low-voltage tariff save nothing on their bill today. That is a policy gap, and we say so.</li></ul>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "innovation",
+   "part": "proof",
+   "title": "What is new here",
+   "lead": "Innovation: a plan for each day instead of one rule for all days.",
+   "body": "<table><thead><tr><th></th><th>Fixed rule used today</th><th>AEOLUS</th></tr></thead><tbody><tr><td>Peak cut</td><td>{{dr.rulePeakCutMw}} MW</td><td>{{dr.peakCutMw}} MW</td></tr><tr><td>Days with a worse peak</td><td>{{dr.ruleWorseDays}}</td><td>{{dr.worseDays}}</td></tr><tr><td>Electricity no longer cut off</td><td>{{dr.ruleOutageAvoidedGwh}} GWh</td><td>{{dr.outageAvoidedGwh}} GWh</td></tr></tbody></table><p>Why the rule fails: it sends everyone to 11 pm, when demand is often still high. AEOLUS spreads use to the hours it expects to be easiest, often 5 to 9 am.</p><h3>Hard to copy</h3><ul><li>Three years of cleaned hourly data for this grid, with load shedding.</li><li>Forecast, control, checks and scoring in one open test that anyone can repeat.</li><li>Wind siting and demand planning share the same data.</li></ul>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "evidence",
+   "part": "proof",
+   "title": "Method, savings and payback",
+   "lead": "Evidence: every step can be run again.",
+   "body": "<h3>How a day is scored</h3><ol><li>The plan uses only what was known the evening before.</li><li>Less use first ends load shedding, then replaces oil.</li><li>Moved use is met by coal and gas only up to what they really made that day. The rest is charged as oil.</li></ol><h3>Payback for the country</h3><table><thead><tr><th>Item</th><th>Value</th><th>Source</th></tr></thead><tbody><tr><td>Flexible power enabled</td><td>{{dr.enabledMw}} MW</td><td>Our assumption, about a quarter of the potential</td></tr><tr><td>Set-up</td><td>BDT {{dr.setupBdt}}</td><td><a href=\"https://www.osti.gov/servlets/purl/1373278\">USD 200 per kW, median of 56 US systems</a></td></tr><tr><td>Running</td><td>BDT {{dr.runBdt}} a year</td><td>RMI, upper estimate for Delhi</td></tr><tr><td>Value</td><td>BDT {{dr.valueBdt}} a year</td><td>Our test on 2026</td></tr><tr><td>Payback</td><td>{{dr.payback}} years (range {{dr.paybackLow}} to {{dr.paybackHigh}})</td><td>Calculated</td></tr></tbody></table><p>Payments to users are not included. No set-up cost for Bangladesh was found.</p><h3>Repeat it</h3><pre>GET /api/v1/demand/backtest\npython -m app.cli demand-backtest\nGET /api/v1/demand/assumptions\npython scripts/train_demand_model.py rows.csv temperature.json</pre><h3>Outside comparison</h3><p>Tata Power Delhi reports 35 MW per event from 101,000 customers in 2023-24 (<a href=\"https://seforall.org/system/files/2024-05/TPDDL_DSM%20initatives%20in%20Tata%20Power%20Delhi%20Distribution%20Limited.pdf\">source</a>). Our figure is a simulation at national scale, so the two cannot be compared directly.</p>",
+   "visual": "dr-daily",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "safety",
+   "part": "proof",
+   "title": "Grid limits and safeguards",
+   "lead": "Safety: a plan that breaks a limit is never shown.",
+   "body": "<table><thead><tr><th>Risk</th><th>Safeguard</th></tr></thead><tbody><tr><td>A second peak when everyone moves together</td><td>The plan is spread out; a higher peak fails the check</td></tr><tr><td>Too much load added at once</td><td>Cap of 900 MW an hour</td></tr><tr><td>Sudden change</td><td>Never steeper than the grid already has that day</td></tr><tr><td>A wrong forecast</td><td>Usual error shown; on {{dr.worseDays}} of {{dr.days}} days the real peak still rose</td></tr><tr><td>False data</td><td>Rows that do not add up are dropped; the source must pass certificate checks</td></tr><tr><td>Misuse of the AI</td><td>It can read and advise; it has no tool that controls equipment</td></tr></tbody></table><h3>Gap</h3><p>We use national totals. We cannot see one substation or cable, so a utility must check local limits.</p>",
+   "visual": "dr-checks",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "limits",
+   "part": "proof",
+   "title": "What we do not claim",
+   "lead": "",
+   "body": "<ul><li>No pilot, customer or signed agreement.</li><li>The size of each flexible load and its usual hours are estimates from public statements, not meter data.</li><li>We assume the power freed by the plan reaches people who are cut off. Local cable limits can prevent that.</li><li>The forecast's \"8 out of 10\" band really held {{dr.bandPct}} % of hours in 2026.</li><li>The forecast knows Eid but no other holidays, strikes or fuel trouble.</li><li>Wind yields are for screening, not for a bank.</li><li>This page was written with help from AI. The numbers come from the running system or from the linked sources.</li></ul>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "sources",
+   "part": "proof",
+   "title": "Sources",
+   "lead": "",
+   "body": "<ul><li><a href=\"https://erp.powergrid.gov.bd/web/generations/view_generations\">Power Grid Bangladesh PLC, hourly generation log</a></li><li><a href=\"https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-bpdb/2026/7/c6120d83-4390-4030-80f6-73f24145015d.pdf\">BERC, retail electricity prices, 3 June 2026 (Bangla)</a></li><li><a href=\"https://ieefa.org/sites/default/files/2026-05/Fostering%20Bangladesh%E2%80%99s%20energy%20transition.pdf\">IEEFA, Fostering Bangladesh's energy transition, May 2026</a></li><li><a href=\"https://ieefa.org/sites/default/files/2026-11/Household%20space%20cooling%20energy%20demand%20in%20Bangladesh.pdf\">IEEFA, Household space cooling in Bangladesh, November 2026</a></li><li><a href=\"https://www.bssnews.net/news/351750\">BSS, irrigation season, 16 January 2026</a></li><li><a href=\"https://www.bssnews.net/special-stories/405552\">BSS, prepaid meters, 14 July 2026</a></li><li><a href=\"https://www.osti.gov/servlets/purl/1373278\">Piette et al., Costs to Automate Demand Response, 2015</a></li><li><a href=\"https://rmi.org/wp-content/uploads/dlm_uploads/2024/07/transforming_delhis_power_grid.pdf\">RMI, Transforming Delhi's Power Grid, 2024</a></li><li><a href=\"https://unfccc.int/sites/default/files/resource/Updated%20BUR1%20Report_15_11_2023.pdf\">Bangladesh, First Biennial Update Report to the UN, 2023</a></li><li><a href=\"https://seforall.org/system/files/2024-05/TPDDL_DSM%20initatives%20in%20Tata%20Power%20Delhi%20Distribution%20Limited.pdf\">Tata Power Delhi Distribution, demand programmes, May 2024</a></li></ul>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  }
+ ],
+ "team": []
+}

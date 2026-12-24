@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -18,6 +19,7 @@ from app.core.errors import AppError
 from app.models.user import User
 from app.schemas.advisor import FinancialAssumptionsOverride
 from app.services import (
+    demand_service,
     design_tools,
     financial_service,
     forecast_service,
@@ -93,6 +95,20 @@ TOOLS: list[dict[str, Any]] = [
         "get_forecast",
         "Wind and energy forecast for one site for the next 24, 48 or 72 hours (Open-Meteo).",
         {"site": _SITE, "hours": {"type": "integer", "enum": [24, 48, 72]}},
+        [],
+    ),
+    _fn(
+        "plan_demand",
+        "Demand response for Bangladesh's national grid: forecast one day's hourly demand and "
+        "move flexible use (irrigation pumps, rickshaw charging, cooling, factories) to better "
+        "hours. Returns the peak cut, power cuts avoided, fuel cost and safety checks.",
+        {
+            "day": {
+                "type": "string",
+                "description": "A day of 2026 as YYYY-MM-DD to replay; omit for today's grid.",
+            },
+            "wind_mw": {"type": "number", "description": "Extra wind farms in MW, 0 to 2000."},
+        },
         [],
     ),
     _fn(
@@ -197,6 +213,29 @@ def _forecast(db: Session, owner: User, args: dict, default: uuid.UUID | None) -
     }
 
 
+def _demand(args: dict) -> dict:
+    day = args.get("day")
+    try:
+        when = date.fromisoformat(day) if day else None
+    except (TypeError, ValueError):
+        raise _Bad("INVALID_DAY", "day must look like 2026-08-30.") from None
+    wind = _number(args, "wind_mw", 0, 2000) if args.get("wind_mw") is not None else 0.0
+    if when is None:
+        plan = demand_service.today_plan({}, wind)
+    else:
+        plan = demand_service.replay(when, {}, wind)
+    peak = max(range(24), key=lambda h: plan["forecast"][h])
+    return {
+        **{k: plan[k] for k in ("day", "isReplay", "savings", "checks", "planId")},
+        "forecast_error_pct": plan.get("forecastErrorPct"),
+        "forecast_peak": {"hour": peak, "mw": plan["forecast"][peak]},
+        "hourly_forecast_mw": plan["forecast"],
+        "hourly_change_mw": plan["change"],
+        "note": "Advice only; no equipment is controlled. For today, savings assume the plants run "
+        "as they did yesterday. valueBdt prices each avoided kWh of power cut as oil power.",
+    }
+
+
 def _dashboard(db: Session, owner: User, args: dict, default: uuid.UUID | None) -> dict:
     action = _choice(args, "action", DASHBOARD_ACTIONS)
     ui: dict[str, Any] = {"action": action}
@@ -239,6 +278,8 @@ def execute(
             return _financials(db, owner, args, default_site_id)
         if name == "get_forecast":
             return _forecast(db, owner, args, default_site_id)
+        if name == "plan_demand":
+            return _demand(args)
         if name == "dashboard_action":
             return _dashboard(db, owner, args, default_site_id)
         return {"error": "UNKNOWN_TOOL", "message": f"Unknown tool '{name}'."}

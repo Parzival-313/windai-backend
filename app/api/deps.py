@@ -11,7 +11,7 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.core.errors import UnauthorizedError
+from app.core.errors import ForbiddenError, UnauthorizedError
 from app.db.session import get_db
 from app.models.user import User
 from app.services import auth_service
@@ -34,4 +34,13 @@ def get_current_user(
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
-__all__ = ["CurrentUser", "DbSession", "get_current_user", "get_db"]
+
+def require_admin(user: CurrentUser) -> User:
+    if user.role not in ("admin", "super_admin"):
+        raise ForbiddenError("Only an admin can do this.", code="ADMIN_ONLY")
+    return user
+
+
+AdminUser = Annotated[User, Depends(require_admin)]
+
+__all__ = ["AdminUser", "CurrentUser", "DbSession", "require_admin", "get_current_user", "get_db"]

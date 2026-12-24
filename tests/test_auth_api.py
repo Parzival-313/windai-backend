@@ -78,7 +78,7 @@ def test_me(client, auth_headers, admin_user):
     r = client.get(f"{AUTH}/me", headers=auth_headers)
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"id", "email", "createdAt", "lastLoginAt"}
+    assert set(body) == {"id", "email", "role", "createdAt", "lastLoginAt"}
     assert body["id"] == str(admin_user.id)
     assert body["email"] == ADMIN_EMAIL
     assert body["lastLoginAt"] is not None

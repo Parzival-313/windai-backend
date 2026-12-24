@@ -40,5 +40,6 @@ class UserOut(CamelModel):
 
     id: uuid.UUID
     email: str
+    role: str
     created_at: datetime
     last_login_at: datetime | None

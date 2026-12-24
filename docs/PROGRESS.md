@@ -231,6 +231,23 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - Known limits: wind detail ~28 km; no seabed, shipping, grid-connection or depth-based cost data.
 - Open: `rag_docs/01` and `02` changed, so the documentation index needs re-ingesting (Gemini).
 
+## Demand response and the live /docs page (2026-12-25)
+
+- **Demand response** (`docs/api/demand.md`): hourly national demand forecast (`physics/demand_model.py`, weights in
+  `data/demand_model.json`), load-shifting plan with five independent checks and scoring (`physics/flex.py`),
+  `services/demand_service.py`. Public page `/grid/`. Assistant tool `plan_demand` and a grid agent.
+- **Measured on 340 days of 2026 the forecast never saw:** error 3.68 % ("same as yesterday" 6.20 %). Simulated plan with
+  1,050 MW enabled: 463 MW off the peak, 517.5 of 3,665.6 GWh of power cuts avoided. Fixed 11 pm rule: 48 MW, worse peak on 143 days.
+  Repeat it with `python -m app.cli demand-backtest`; a test compares the result.
+- **Live log:** the operator's page sends an incomplete certificate chain, so its public intermediate certificate is
+  bundled (`data/grid_log_ca.pem`). Checks stay on. Renew the file if the operator changes its certificate.
+- **Docs page** (`docs/api/showcase.md`): `/docs` in the frontend, `/api/v1/showcase` in the API. On, off or dates;
+  draft, publish, versions, team photos, Markdown and PDF. While closed the API sends no content.
+- **Default access:** open only 10 June 00:00 to 14 June 23:59, Bangladesh time. An admin must turn it on for any other date.
+- **Roles:** migration 0007 adds `users.role`. The oldest account became `super_admin`; others: `python -m app.cli set-role`.
+- Known limits: no pilot, customer or expert review yet; load sizes and hours are estimates; the set-up cost is from the US;
+  national totals only; shifting alone does not lower CO2. The team list is empty until an admin fills it.
+
 ## Monthly report, AI Sea Atlas, lab, agents page, command bar (2026-12-25)
 
 - **AI Sea Atlas:** `scripts/build_sea_atlas.py` (offline) writes `app/data/sea_atlas.json`; `GET /site-design/atlas`
