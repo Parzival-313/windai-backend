@@ -274,3 +274,13 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
   (`frontend/Resources/fonts`, OFL). It is made on Preview or Download. The old print button was removed.
 - P50/P90 in the report cover year-to-year wind only and say so.
 - Known limits: the PDF is in English; letters outside the Latin alphabet in a site name are left out.
+
+## Ready for hosting (2026-12-25)
+
+- Steps to update the live site: `docs/HOSTING.md` (top of the repository). Nothing is pushed or deployed yet.
+- **Rate limits count each visitor.** Render's proxy made all visitors look like one address (5 sign-ins and 60 plans a
+  minute for everybody). `client_ip` reads `CF-Connecting-IP`, only when Render's own `RENDER=true` is set.
+- Plan, page and live limits are 240 a minute, because one Wi-Fi is one address.
+- `/docs` and `/grid/` say when the free server is waking up.
+- `DEMO_SCRIPT.md` and the old notes moved from `frontend/docs` to `docs`: everything in `frontend` is public online.
+- `render.yaml` sets `rootDir: backend`.

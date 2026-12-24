@@ -5,6 +5,7 @@ services:
   - type: web
     name: aeolus-api
     runtime: docker
+    rootDir: backend           # this repo holds backend/ and frontend/; the two paths below start here
     dockerfilePath: ./Dockerfile
     dockerContext: .
     plan: free

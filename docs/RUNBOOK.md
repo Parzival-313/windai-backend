@@ -199,6 +199,8 @@ parquet, training table). The saved models need scikit-learn 1.5 or 1.6 (pinned)
 
 ## B. Deploy
 
+To update the site that is already online, follow `docs/HOSTING.md` at the top of the repository. The steps below are for a first deploy.
+
 Targets: **Neon** (Postgres), **Render** (API + Redis), **Vercel** (frontend), optional **Neo4j Aura**.
 The frontend already points at `https://aeolus-api.onrender.com/api/v1` when not on localhost, so name the Render service
 `aeolus-api` (as `render.yaml` does) or change `HOSTED_API_BASE` in `frontend/js/api.js`.

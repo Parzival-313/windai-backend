@@ -24,6 +24,8 @@ class Settings(BaseSettings):
 
     # Runtime
     environment: str = "development"
+    # Render sets RENDER=true by itself. Only there may CF-Connecting-IP be trusted.
+    render: bool = False
     log_level: str = "INFO"
 
     # Infrastructure

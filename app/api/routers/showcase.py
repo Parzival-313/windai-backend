@@ -58,7 +58,7 @@ def _page(
 
 
 @router.get("", response_model=ShowcaseOut, summary="The published page (no auth)", responses=_403)
-@limiter.limit("120/minute")
+@limiter.limit("240/minute")
 def page(request: Request, response: Response, db: DbSession) -> ShowcaseOut:
     row = showcase_service.require_open(db)
     doc = showcase_service.version(db, row.published_number or 0).doc
@@ -71,7 +71,7 @@ def page(request: Request, response: Response, db: DbSession) -> ShowcaseOut:
 @router.get(
     "/live", summary="Only the live numbers, to refresh an open page (no auth)", responses=_403
 )
-@limiter.limit("120/minute")
+@limiter.limit("240/minute")
 def live(request: Request, response: Response, db: DbSession) -> dict[str, Any]:
     row = showcase_service.require_open(db)
     response.headers["Cache-Control"] = "no-store"

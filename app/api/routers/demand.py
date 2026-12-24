@@ -43,7 +43,7 @@ def backtest() -> dict[str, Any]:
         503: {"description": "The operator's live log cannot be read (LIVE_LOG_UNAVAILABLE)"},
     },
 )
-@limiter.limit("60/minute")
+@limiter.limit("240/minute")  # one Wi-Fi is one address, and each slider move asks again
 def plan(request: Request, body: PlanIn) -> dict[str, Any]:
     if body.day is None:
         return demand_service.today_plan(body.sizes(), body.wind_mw)
