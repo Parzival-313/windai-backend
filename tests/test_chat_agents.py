@@ -200,6 +200,21 @@ def test_questions_about_places_always_reach_the_design_agent(question, routed, 
     assert ("design" in ids) is design and routed in ids
 
 
+@pytest.mark.parametrize(
+    ("question", "routed", "finance"),
+    [
+        ("Check this site: energy, economics and risk", "site", True),
+        ("rank my sites by profit", "analytics", True),
+        ("what is the yield of this site?", "site", False),
+        ("what does LCOE mean?", "docs", False),
+    ],
+)
+def test_money_questions_about_sites_always_reach_the_finance_agent(question, routed, finance):
+    plan = chat_agents.Plan((chat_agents.AGENTS[routed],), "ai")
+    ids = [a.id for a in chat_agents.include_finance(plan, question).agents]
+    assert ("finance" in ids) is finance and routed in ids
+
+
 def test_rules_send_a_place_or_a_plant_size_to_the_design_agent_in_any_language():
     assert route_by_rules("hatiya te valo jayga kothay").agents[0].id == "design"
     assert route_by_rules("ami 50 MW korte chai").agents[0].id == "design"

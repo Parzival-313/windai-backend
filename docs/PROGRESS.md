@@ -231,6 +231,19 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - Known limits: wind detail ~28 km; no seabed, shipping, grid-connection or depth-based cost data.
 - Open: `rag_docs/01` and `02` changed, so the documentation index needs re-ingesting (Gemini).
 
+## Monthly report, AI Sea Atlas, lab, agents page, command bar (2026-12-25)
+
+- **AI Sea Atlas:** `scripts/build_sea_atlas.py` (offline) writes `app/data/sea_atlas.json`; `GET /site-design/atlas`
+  serves it, public. Map view "Atlas" (`js/features/sea-atlas.js`): build plan, wind partners, wind calendar, zones, limits.
+- **Report pages** (`js/features/report-visuals.js`) are monthly only; no daily or hourly curve. AI text is one line, reasons folded.
+- **Analytics lab** (`lab-agents.js`): 10,000 simulated futures, price against cost, site against site, turbine doctor
+  (simulated faults). Component status, SQL and time travel are no longer shown; their endpoints stay.
+- **AI agents page:** gives the real `/chat/stream` team a job and draws who works on it.
+- **Top bar:** `command-bar.js` (Ctrl K) reads plain words into actions without an AI call; anything else goes to the assistant.
+- **Agent fix:** a question about saved sites that mentions money always includes the finance agent
+  (`include_finance`); before, the site agent could state costs from memory.
+- The documentation index was re-ingested after `rag_docs/01` changed.
+
 ## AI across the app, Finance, report and PDF (2026-12-24)
 
 - **New API** (`docs/api/insights.md`): AI insight per topic with checked numbers, site scores, opportunity map.

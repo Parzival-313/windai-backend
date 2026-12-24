@@ -2,17 +2,31 @@
 
 import uuid
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.rate_limit import insight_limit, limiter
 from app.schemas.insight import HeatmapOut, InsightIn, InsightOut, SiteScoreOut
-from app.services import insight_service, site_service
+from app.services import atlas_service, insight_service, site_service
 
 router = APIRouter(tags=["insights"])
 
 _401 = {401: {"description": "Not authenticated / invalid token"}}
 _404 = {404: {"description": "Unknown site id, or not yours (SITE_NOT_FOUND)"}}
+
+
+@router.get(
+    "/site-design/atlas",
+    summary="Saved analysis of the whole study area (public)",
+    response_class=Response,
+    responses={200: {"content": {"application/json": {}}}},
+)
+def atlas(request: Request) -> Response:
+    headers = {"Cache-Control": "public, max-age=3600", "Vary": "Accept-Encoding"}
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        headers["Content-Encoding"] = "gzip"
+        return Response(atlas_service.atlas_gzip(), media_type="application/json", headers=headers)
+    return Response(atlas_service.atlas_json(), media_type="application/json", headers=headers)
 
 
 @router.get(

@@ -16,3 +16,15 @@ AEOLUS is a screening-level wind resource and energy assessment backend for Bang
 Every resource, physics yield, AI yield, and AI summary response carries the mandatory disclaimer:
 
 `demo screening data, not bankable`
+
+## AI Sea Atlas
+
+The AI Sea Atlas is a saved analysis of Bangladesh's whole sea area, 3,615 areas of about 5 km. It was calculated once from 19 years of hourly ERA5 wind (2000-2018), GEBCO sea depth and IBTrACS cyclone tracks, so it opens at once. It has five maps:
+
+- Zones: the AI grouped alike sea areas into six zones by wind, monsoon strength, depth, distance to the coast and storms (k-means clustering).
+- Build plan: a suggested order for farms of 100 MW each, up to 10 GW. Each step takes the place with the best energy after a deduction for distance and storms, and prefers places that blow while the farms already chosen are calm.
+- Wind calendar: the average wind of every month.
+- Wind partners: when one place is calm (under 4 m/s), how often another place has a working wind (6 m/s or more). It helps to pick farms that support each other.
+- Limits: the main reason an area is ruled out, such as deep water, the shore, a sea border or the Sundarbans.
+
+The build plan is a screening idea, not an official plan. It does not check shipping lanes, fishing, seabed soil or the grid connection.

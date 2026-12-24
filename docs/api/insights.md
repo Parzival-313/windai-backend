@@ -7,6 +7,7 @@ Used by the AI copilot (left column), the Finance tab, the report and its PDF. A
 | `POST /api/v1/sites/{id}/insight` | Headline, up to 3 points and one next step about a topic |
 | `GET /api/v1/sites/{id}/score` | Score 0-100 of one site and its parts |
 | `GET /api/v1/site-design/scores` | The same for all your sites, best first |
+| `GET /api/v1/site-design/atlas` | Saved analysis of the whole study area, **no sign-in** (gzip, cached 1 h) |
 | `GET /api/v1/site-design/heatmap` | Opportunity of all 3,615 sea cells (parallel lists) |
 
 ## Insight
@@ -36,3 +37,20 @@ docker compose run --rm api pytest tests/test_insights.py
 |---|---|
 | `app/services/insight_service.py` | Facts, number check, score, map |
 | `app/api/routers/insights.py`, `app/schemas/insight.py` | Routes and shapes |
+
+## Sea atlas
+
+`app/data/sea_atlas.json` is made once by `scripts/build_sea_atlas.py` and only read by the API.
+Lists are parallel to the 3,615 cells of `study_grid.csv`, except `partner_pct`/`calm_pct`, which are per
+ERA5 node (`node` maps a cell to it).
+
+| Field | Meaning |
+|---|---|
+| `zones`, `zone` | six k-means groups of alike cells, with their averages |
+| `month_ms` | average wind at 100 m per calendar month, 2000-2018 |
+| `block`, `blocks` | what rules a cell out (same limits as the site search) |
+| `order`, `block_mw` | greedy build order of 100 farms of 100 MW, at least 9 km apart |
+| `partner_pct[a][b]` | in the calm hours of a (< 4 m/s), % of them with >= 6 m/s at b |
+
+The order deducts for distance and storms and rewards places that blow while the others are calm;
+these weights are stated choices, not fitted. Test: `pytest tests/test_atlas.py`.
