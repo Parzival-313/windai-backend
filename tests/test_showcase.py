@@ -286,7 +286,8 @@ def test_built_in_page_is_complete(client, auth_headers):
     assert "{{" not in json.dumps(page["doc"]) and "not available" not in json.dumps(page["doc"])
     pitch = [s["id"] for s in page["doc"]["sections"] if s["part"] == "pitch"]
     assert set(pitch) == {
-        "problem", "solution", "why-now", "demo", "market", "business-model", "traction",
+        "background", "problem", "solution",
+        "why-now", "demo", "market", "business-model", "traction",
         "competition", "advantage", "go-to-market", "team", "vision",
     }  # fmt: skip
     assert all(page["live"][k] is not None for k in showcase_live.BLOCKS), [

@@ -118,7 +118,8 @@ def _economics(both: dict[str, Any], wind: dict[str, Any], move: dict[str, Any],
     managed = _yearly(setup, b["interestPct"] / 100, b["programmeYears"]) + run
     fee, own = b["feeBdtPerKwYear"], b["variableBdtPerKwYear"]
     usd100 = 100e6 * rate
-    study = 1000 * w["buildUsdPerKw"]["value"] * b["studyShareOfBuildPct"] / 100
+    mix = b["usd100m"]
+    plans, visits = ("enterprise", "business"), mix["studies"]
 
     def payback(cost: float, value: float, running: float) -> float | None:
         return round(cost / (value - running), 1) if value > running else None
@@ -148,8 +149,12 @@ def _economics(both: dict[str, Any], wind: dict[str, Any], move: dict[str, Any],
         "breakEvenMw": round(b["teamBdtPerYear"] / (fee - own) / 1000),
         "feeShareOfValuePct": round(100 * fee * kw / (move["valueBdt"] * year), 1),
         "usd100mManagedMw": int(round(usd100 / fee / 1000, -2)),
-        "studyUsdPerMw": round(study),
-        "usd100mStudiesMw": int(round(100e6 / study, -2)),
+        # One way to reach 100 million dollars a year, in dollars for each kind of income
+        "usd100mMix": {
+            "managed": round(mix["managedMw"] * 1000 * fee / rate),
+            **{k: mix[k]["count"] * mix[k]["usdPerMonth"] * 12 for k in plans},
+            "studies": visits["count"] * visits["usd"],
+        },
     }
 
 

@@ -31,7 +31,7 @@ PHOTO_MAX_BYTES = 8 * 1024 * 1024
 PHOTO_MAX_PIXELS = 50_000_000
 _TOKEN = re.compile(r"\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}")
 _PARTS = {
-    "pitch": "Pitch",
+    "pitch": "YC-STYLE PITCH DECK",
     "product": "Product",
     "technical": "Technical documentation",
     "proof": "Proof",
@@ -330,8 +330,9 @@ def markdown(
         chosen = [s for s in doc["sections"] if s["part"] == part]
         if chosen:
             lines += ["", f"# {name}"]
-        for s in chosen:
-            lines += ["", f"## {s['title']}"]
+        for number, s in enumerate(chosen, 1):
+            name = f"{number} {s['label']}: " if s.get("label") else ""
+            lines += ["", f"## {name}{s['title']}"]
             if s["lead"]:
                 lines += ["", f"**{s['lead']}**"]
             if s["body"]:

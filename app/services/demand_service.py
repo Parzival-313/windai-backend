@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 DATA = Path(__file__).resolve().parents[1] / "data"
 DHAKA = timezone(timedelta(hours=6))
 OIL, COAL, GAS, SOLAR, WIND, SHED = 1, 2, 0, 4, 5, 8
+FUELS = ("gas", "liquid", "coal", "hydro", "solar", "wind", "nuclear", "imports")
 TRUST_LIMIT = 0.18  # an hour further than this from its expected value waits for a person
 EVENING = range(17, 23)  # official peak hours, 5 pm to 11 pm
 LIVE_PAGES = 5
@@ -423,6 +424,37 @@ def _economics(s: dict[str, float], days_run: int, sizes: dict[str, float]) -> d
         "paybackYears": years(cost["value"], value),
         "paybackLowYears": years(cost["low"], value),
         "paybackHighYears": years(cost["high"], value - dear_gas),
+    }
+
+
+def facts() -> dict[str, Any]:
+    """Published facts for the pitch, with the two prices a charging station pays."""
+    a = assumptions()
+    price = next(c for c in a["tariffs"]["classes"] if c["key"] == "charging")
+    return {**a["facts"], "eveningTk": price["peak"], "otherTk": price["offPeak"]}
+
+
+@lru_cache
+def year_picture() -> dict[str, Any]:
+    """What the grid log says about 2026: fuels, power cuts by day, highest hour by month."""
+    log = saved_log()
+    first = (date(2026, 1, 1) - log.start).days
+    ok = [i for i in range(first, len(log.hours)) if log.complete[i]]
+    hours = log.hours[ok]
+    made = {c: float(hours[:, :, k].sum()) for k, c in enumerate(FUELS)}
+    months = [(log.start + timedelta(days=i)).month for i in ok]
+    peaks = hours.sum(axis=2).max(axis=1)
+    return {
+        "perThousand": {c: round(1000 * v / sum(made.values()), 2) for c, v in made.items()},
+        # GWh cut off on each day of the year; None where the log has gaps
+        "cutGwh": [
+            round(float(log.hours[i, :, SHED].sum()) / 1000, 2) if log.complete[i] else None
+            for i in range(first, len(log.hours))
+        ],
+        "monthPeakMw": [
+            round(max((p for p, m in zip(peaks, months, strict=True) if m == k), default=0))
+            for k in range(1, 13)
+        ],
     }
 
 

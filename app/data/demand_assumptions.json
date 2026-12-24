@@ -73,7 +73,30 @@
     "teamBdtPerYear": 30000000,
     "programmeYears": 10,
     "interestPct": 10,
-    "studyShareOfBuildPct": 0.1
+    "plans": [
+      {"name": "Explorer", "usdPerMonth": 0, "gets": "A few site checks and a basic report"},
+      {"name": "Professional", "usdPerMonth": 49, "gets": "5 site checks a month, PDF reports, money cases"},
+      {"name": "Business", "usdPerMonth": 199, "gets": "25 site checks a month, for a team"},
+      {"name": "Enterprise", "usdPerMonth": 500, "usdPerMonthHigh": 2000, "gets": "API, own regional model, support contract"}
+    ],
+    "services": [
+      {"name": "One site check", "usd": [99, 199]},
+      {"name": "Detailed site report", "usd": [299, 499]},
+      {"name": "Several sites compared", "usd": [500, 1500]},
+      {"name": "Study of a whole region", "usd": [2000, 5000]}
+    ],
+    "businessPlanCostUsdPerMonth": 29,
+    "firstYear": {"capitalUsd": 50000, "accounts": 19, "subscriptionsUsdPerMonth": 2832, "month12Usd": 3628, "breakEvenUsdPerMonth": 6250, "funnel": [["Companies on our list", 100], ["Real talks", 40], ["Demos", 15], ["Paid pilots", 5], ["First customers", 3]]},
+    "usd100m": {"managedMw": 15000, "enterprise": {"count": 1000, "usdPerMonth": 1500}, "business": {"count": 3000, "usdPerMonth": 199}, "studies": {"count": 500, "usd": 3500}},
+    "markets": ["Bangladesh", "India", "Vietnam", "Philippines", "Sri Lanka"]
+  },
+  "facts": {
+    "recordMw": 19027,
+    "recordDay": "27 August 2026",
+    "recordUrl": "https://ieefa.org/sites/default/files/2026-11/Household%20space%20cooling%20energy%20demand%20in%20Bangladesh.pdf",
+    "windTodayMw": 62,
+    "windTargetMw": 1370,
+    "windTargetUrl": "https://www.mdpi.com/2071-1050/18/19/9938"
   },
   "tariffs": {
     "source": "BERC order of 3 June 2026",

@@ -44,6 +44,7 @@ def test_payback_and_scale_arithmetic(year):
     assert e["movePaybackYears"] == pytest.approx(e["moveSetupBdt"] / left, abs=0.06)
     income = e["usd100mManagedMw"] * 1000 * e["feeBdtPerKwYear"]
     assert income / a["programme"]["bdtPerUsd"]["value"] == pytest.approx(100e6, rel=0.01)
+    assert sum(e["usd100mMix"].values()) == pytest.approx(100e6, rel=0.01)
     own = a["business"]["teamBdtPerYear"] + e["breakEvenMw"] * 1000 * e["ownCostBdtPerKwYear"]
     assert e["breakEvenMw"] * 1000 * e["feeBdtPerKwYear"] == pytest.approx(own, rel=0.02)
 
@@ -158,3 +159,12 @@ def test_bad_operator_limits_are_refused(client, extra):
 def test_a_day_without_wind_data_says_so(client):
     r = client.post(BASE + "/plan", json={"day": "2026-12-23", "windMw": 100})
     assert (r.status_code, r.json()["error"]["code"]) == (404, "WIND_NOT_FOUND")
+
+
+def test_the_picture_of_the_year_agrees_with_the_test_year():
+    p, alone = d.year_picture(), d.default_backtest()
+    days = [v for v in p["cutGwh"] if v is not None]
+    assert len(days) == alone["days"] and sum(v > 0 for v in days) == alone["cutDays"]
+    assert sum(days) == pytest.approx(alone["methods"]["plan"]["outageGwh"], rel=0.01)
+    assert sum(p["perThousand"].values()) == pytest.approx(1000, abs=0.1)
+    assert max(p["monthPeakMw"]) < d.facts()["recordMw"]

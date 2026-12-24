@@ -26,6 +26,7 @@ class Section(CamelModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,48}$")
     part: Part
     title: str = Field(min_length=1, max_length=140)
+    label: str = Field(default="", max_length=30, description="Section name shown on a slide.")
     lead: str = Field(default="", max_length=400, description="The one idea, in one sentence.")
     body: Html = Field(default="", max_length=60_000)
     visual: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9-]{1,40}$")

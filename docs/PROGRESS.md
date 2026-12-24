@@ -313,3 +313,15 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - **Always say with it:** a simulation, no pilot, customer, expert review, security audit or certificate; the wind farms do not exist;
   moving use without new wind raises CO2; the data check misses most errors of 15 %.
 
+## Pitch in 13 named sections, with animated figures (2026-12-25)
+
+- **User decision:** the deck is called YC-STYLE PITCH DECK. Slides are numbered and labelled Background, Problem, Solution, Why Now,
+  Product Demo, Market Opportunity, Business Model, Traction, Competition, Unique Advantage, Go-To-Market, Team, Vision.
+  The label is `label` on a section and can be edited in the admin panel.
+- **Figures instead of tables:** `frontend/js/docs/pitch.js` draws them, `frontend/css/pitch.css` holds the colour themes and the
+  movement. A figure is complete without movement, so print and "less motion" show the final state.
+- **Live demo** buttons lead to `/dashboard` from the top bar, the first screen, slide 5 and the bar while presenting.
+- **Business model:** wind developers first (Free, 49, 199, 500+ dollars a month, and single studies), utilities later (BDT 600 a kW a year).
+  The 100 million dollar mix is in `data/demand_assumptions.json` under `business`. All prices are assumptions.
+- **Documents:** the first Proof section answers each marking point by name with links. New: First customers, Checked a second time.
+  Left out as jargon: data lake, advisor frameworks, settings, hosting, tool lists. They stay in the repository's own documents.

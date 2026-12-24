@@ -204,7 +204,13 @@ def _wind(app: FastAPI, db: Session) -> dict[str, Any]:
 
 def _grid(app: FastAPI, db: Session) -> dict[str, Any]:
     alone = {k: v for k, v in demand_service.default_backtest().items() if k != "daily"}
-    return {"year": demand_proof.saved(), "alone": alone}
+    return {
+        "year": demand_proof.saved(),
+        "alone": alone,
+        "picture": demand_service.year_picture(),
+        "business": demand_service.assumptions()["business"],
+        "facts": demand_service.facts(),
+    }
 
 
 BLOCKS: dict[str, Callable[[FastAPI, Session], dict[str, Any]]] = {
@@ -270,6 +276,9 @@ def _wind_values(w: dict[str, Any]) -> dict[str, str]:
     }
 
 
+BURNT = ("gas", "coal", "liquid")
+
+
 def _grid_values(g: dict[str, Any]) -> dict[str, str]:
     year, alone = g["year"], g["alone"]
     m, e, check = year["methods"], year["economics"], year["dataCheck"]
@@ -326,8 +335,8 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
         "g.breakEven": str(e["breakEvenMw"]),
         "g.feeShare": f"{e['feeShareOfValuePct']:.0f}",
         "g.usd100mMw": f"{e['usd100mManagedMw']:,}",
-        "g.studyUsd": f"{e['studyUsdPerMw']:,}",
-        "g.usd100mStudyMw": f"{e['usd100mStudiesMw']:,}",
+        "g.mixTotalMillion": f"{sum(e['usd100mMix'].values()) / 1e6:,.0f}",
+        "g.burntPct": f"{sum(g['picture']['perThousand'][k] for k in BURNT) / 10:.0f}",
         "g.held": str(check["daysHeld"]),
         "g.caught20": str(check["caughtPct"]["oneHour20"]),
         "g.caught30": str(check["caughtPct"]["oneHour30"]),
