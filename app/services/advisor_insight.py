@@ -18,6 +18,7 @@ import json
 from typing import Any
 
 from app.agents.common import unsupported_numbers
+from app.core.wording import NAMING_RULE
 from app.schemas.advisor import (
     AdvisorInsightOut,
     FinancialAssumptionsOverride,
@@ -40,9 +41,10 @@ COMMON_PROMPT = (
     "- The platform has NO live market data. Say so once. You may describe general world "
     "drivers (financing conditions, equipment costs, grid and policy risk) only in words, "
     "labelled 'general context, not platform data', with no numbers.\n"
-    "- Physics is the conservative baseline; ML is an upper-range scenario. Never call either "
+    "- Physics is the conservative baseline; AI is an upper-range scenario. Never call either "
     "a prediction, a guarantee or bankable.\n"
     "- Be concise: short paragraphs or a short list, at most 350 words.\n"
+    f"{NAMING_RULE}"
     f"- End with this sentence exactly: {DEMO_DISCLAIMER}\n"
 )
 FINANCIAL_PROMPT = (

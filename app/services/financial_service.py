@@ -34,7 +34,7 @@ FINANCIAL_SOURCE = "app/data/financial_assumptions.json"
 _ASSUMPTIONS_PATH = Path(__file__).resolve().parents[1] / "data" / "financial_assumptions.json"
 
 PHYSICS_SCENARIO_LABEL = "conservative physics screening estimate"
-ML_SCENARIO_LABEL = "ML upper-range scenario (not a prediction)"
+ML_SCENARIO_LABEL = "AI upper-range scenario (not a prediction)"
 ZERO_AEP_LCOE_NOTE = (
     "LCOE is undefined because annual energy production (AEP) is zero or non-positive."
 )
@@ -199,7 +199,7 @@ def evaluate_site_financials(
     rated_power_kw: float,
     overrides: FinancialAssumptionsOverride | None = None,
 ) -> AdvisorFinancialOut:
-    """Compute side-by-side physics and ML financial screening metrics in BDT."""
+    """Compute side-by-side physics and AI financial screening metrics in BDT."""
     assumptions = resolve_assumptions(overrides)
     capacity_mw = compute_capacity_mw(n_turbines, rated_power_kw)
 

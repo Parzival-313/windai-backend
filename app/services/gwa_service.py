@@ -1,7 +1,7 @@
 """Global Wind Atlas (GWA) wind map — DISPLAY ONLY.
 
 The map view shows GWA's long-term mean wind speed at 100 m. Nothing in AEOLUS calculates
-from it: yield, ML, finance and site design keep using the reference points (user decision
+from it: yield, AI, finance and site design keep using the reference points (user decision
 2026-12-18). Keep it that way — do not import this module from a calculation service.
 
 How it works

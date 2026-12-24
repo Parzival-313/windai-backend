@@ -135,7 +135,7 @@ def test_new_tools_schemas_and_annotations(client, auth_headers):
     assert not est.get("required")
     assert all(p["default"] == "" for p in est["properties"].values())
     assert "PHYSICS" in tools["estimate_yield"]["description"]
-    assert "ML-CORRECTED" in tools["estimate_yield"]["description"]
+    assert "AI-CORRECTED" in tools["estimate_yield"]["description"]
     assert "extrapolating" in tools["estimate_yield"]["description"]
 
     docs = tools["search_docs"]["inputSchema"]

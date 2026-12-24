@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.core.wording import NAMING_RULE
 from app.schemas.chat import ChatMessage
 from app.services import assistant_tools, design_tools, study_grid
 
@@ -55,7 +56,7 @@ ABOUT = (
 
 YIELD_RULES = (
     "When you report energy: call the physics figure the conservative estimate and the "
-    "ML-corrected figure an upper-range scenario learned from 30 US wind farms, not a "
+    "AI-corrected figure an upper-range scenario learned from 30 US wind farms, not a "
     "prediction. If `extrapolating` is true, warn that the wind is outside the training range. "
     "State once that this is demo screening data, not bankable."
 )
@@ -191,7 +192,7 @@ class Plan:
 
 
 def system_prompt(plan: Plan) -> str:
-    parts = [_COMMON]
+    parts = [_COMMON, NAMING_RULE.strip()]
     if len(plan.agents) > 1:
         parts.append(
             "This question needs several specialists. Do every part, then give one combined answer."

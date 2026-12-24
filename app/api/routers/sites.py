@@ -90,7 +90,7 @@ def get_site_yield(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> Site
 @router.get(
     "/{site_id}/yield/ml",
     response_model=SiteYieldMLOut,
-    summary="Compute ML-corrected screening energy yield (upper-range scenario) for a site",
+    summary="Compute AI-corrected screening energy yield (upper-range scenario) for a site",
     responses={**_401, **_404},
 )
 def get_site_yield_ml(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SiteYieldMLOut:

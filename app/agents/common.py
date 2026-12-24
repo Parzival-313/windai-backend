@@ -13,6 +13,7 @@ from app.core.errors import (
     AgentsUnavailableError,
     AgentToolFailureError,
 )
+from app.core.wording import NAMING_RULE
 from app.schemas.resource import DEMO_DISCLAIMER
 from app.services import chat_service
 
@@ -27,10 +28,10 @@ COMMON_RULES = (
     "round differently, or add outside statistics.\n"
     "- If a tool returns an error, say so in plain words and give its error code. Do not "
     "substitute or guess data.\n"
-    "- Present the physics yield as the conservative baseline and the ML-corrected yield as an "
+    "- Present the physics yield as the conservative baseline and the AI-corrected yield as an "
     "upper-range scenario. Never call either a prediction, a guarantee or bankable.\n"
-    "- If the result says extrapolating is true, warn that the site is outside the ML model's "
-    f"training range.\n- End with this sentence exactly: {DEMO_DISCLAIMER}\n"
+    "- If the result says extrapolating is true, warn that the site is outside the AI model's "
+    f"training range.\n{NAMING_RULE}- End with this sentence exactly: {DEMO_DISCLAIMER}\n"
     "- If the question is not about wind-energy screening, say that it is out of scope."
 )
 

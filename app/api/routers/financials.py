@@ -15,7 +15,7 @@ router = APIRouter(prefix="/sites", tags=["financials"])
 @router.get(
     "/{site_id}/financials",
     response_model=AdvisorFinancialOut,
-    summary="LCOE, NPV and IRR (BDT, illustrative assumptions) for physics and ML-corrected AEP",
+    summary="LCOE, NPV and IRR (BDT, illustrative assumptions) for physics and AI-corrected AEP",
     responses={
         401: {"description": "Not authenticated / invalid token"},
         404: {"description": "Unknown site id, or not yours (SITE_NOT_FOUND)"},

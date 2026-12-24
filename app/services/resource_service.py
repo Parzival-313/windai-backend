@@ -1,7 +1,7 @@
 """Reference sites and site wind resource lookup services.
 
 Loads `app/data/reference_sites.json` once in memory and exposes pure/reusable helpers
-for API routers, downstream physics/ML/chat services, and MCP tools.
+for API routers, downstream physics/AI/chat services, and MCP tools.
 """
 
 import json

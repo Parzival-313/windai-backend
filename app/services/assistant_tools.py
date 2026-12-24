@@ -55,7 +55,7 @@ RULES = (
     "Never quote numbers from it or use it in calculations; yields use the ERA5 study grid and "
     "reference points.\n"
     "- Finance: `get_financials` gives LCOE, NPV and IRR in BDT for physics (conservative) and "
-    "ML (upper-range) yield, with illustrative assumptions; say they are illustrative.\n"
+    "AI (upper-range) yield, with illustrative assumptions; say they are illustrative.\n"
     "- Forecast: `get_forecast` gives the next 24/48/72 h of wind and energy (Open-Meteo)."
 )
 
@@ -77,7 +77,7 @@ TOOLS: list[dict[str, Any]] = [
     _fn(
         "get_financials",
         "LCOE, NPV and IRR (BDT, illustrative assumptions) for one site, for both the physics "
-        "and the ML-corrected yield. Optional overrides change only this answer.",
+        "and the AI-corrected yield. Optional overrides change only this answer.",
         {
             "site": _SITE,
             "capex_bdt_per_mw": {"type": "number", "description": "Build cost, BDT per MW."},

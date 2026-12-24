@@ -64,7 +64,7 @@ DESIGN_RULES = _specialist(
     "user gave another currency); never compute the count or cost yourself, and say the cost "
     "per MW is an illustrative assumption. Report the new site's name, turbine class, count "
     "and its physics "
-    "(conservative) and ML (upper-range) yield, and any warnings.",
+    "(conservative) and AI (upper-range) yield, and any warnings.",
 )
 
 SPECIALISTS = ("site_agent", "analytics_agent", "finance_agent", "docs_agent", "design_agent")
@@ -124,7 +124,7 @@ def build_triage(model: Any, box: ToolBox) -> Any:
 
     @ft(name_override="estimate_yield")
     def estimate_yield(site: str) -> dict[str, Any]:
-        """Physics and ML-corrected yield of one site. `site` is its name or id."""
+        """Physics and AI-corrected yield of one site. `site` is its name or id."""
         return box.call("estimate_yield", **site_args(site))
 
     @ft(name_override="lake_rank")

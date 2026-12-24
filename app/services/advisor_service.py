@@ -541,7 +541,7 @@ def _technical_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
                     "technical.ml_yield",
                     "service",
                     "completed",
-                    f"Computed ML upper-range yield for '{site.name}' "
+                    f"Computed AI upper-range yield for '{site.name}' "
                     f"({ml.corrected_aep_mwh} MWh/yr, extrapolating={ml.extrapolating}).",
                     _elapsed_ms(t_ml),
                 )
@@ -553,7 +553,7 @@ def _technical_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
                     "technical.ml_yield",
                     "service",
                     "failed",
-                    f"Failed to compute ML yield for '{site.name}'.",
+                    f"Failed to compute AI yield for '{site.name}'.",
                     _elapsed_ms(t_ml),
                 )
             )
@@ -678,7 +678,7 @@ def _financial_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
                     "service",
                     "completed",
                     f"Computed BDT LCOE/NPV for '{site_name}' "
-                    f"(physics LCOE {phys_lcoe}; ML LCOE {ml_lcoe}).",
+                    f"(physics LCOE {phys_lcoe}; AI LCOE {ml_lcoe}).",
                     _elapsed_ms(t0),
                 )
             )

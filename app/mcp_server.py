@@ -75,7 +75,7 @@ mcp = MCPServer(
         "AEOLUS is a screening-level wind resource and energy assessment tool for Bangladesh. "
         "Use these tools to read the user's saved wind-farm sites, the available turbine "
         "classes and a site's wind resource, to estimate a site's energy yield (physics and "
-        "ML-corrected values together), to rank the 10 Bangladesh reference sites, to search "
+        "AI-corrected values together), to rank the 10 Bangladesh reference sites, to search "
         "the AEOLUS methodology documentation, and to create new sites. Results are demo "
         "screening data, not bankable. When a tool returns status 'not_available', tell the "
         "user the reason instead of inventing values."
@@ -467,11 +467,11 @@ def get_site_resource(
     annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
     description=(
         "Estimate the annual energy yield (AEP, MWh/year) and capacity factor (CF) of one of "
-        "the user's saved sites. Returns the PHYSICS result and the ML-CORRECTED result "
+        "the user's saved sites. Returns the PHYSICS result and the AI-CORRECTED result "
         "together: physics {physics_aep_mwh, physics_cf} (power curve + Weibull) and ml "
         "{physics_cf, factor, corrected_aep_mwh, corrected_cf, range_cf {low, high}, "
         "extrapolating, model, caveat}. Always report both, never only one. If extrapolating "
-        "is true the site's mean wind speed is outside the range the ML model was trained on, "
+        "is true the site's mean wind speed is outside the range the AI model was trained on, "
         "so say the corrected value is an extrapolation and less reliable. Use this when the "
         "user asks about yield, energy, AEP, capacity factor or production of a site. Identify "
         'the site by site_id (from list_sites) or by site_name, e.g. "Cox\'s Bazar" or the '
@@ -528,7 +528,7 @@ DocsLimit = Annotated[
     annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
     description=(
         "Semantic search over the AEOLUS methodology, data and caveat documentation (physics "
-        "yield method, ML correction, data notes, limits). Use this when the user asks how "
+        "yield method, AI correction, data notes, limits). Use this when the user asks how "
         "AEOLUS computes something, what a caveat or term means, or why a value is what it is. "
         "Quote only what the returned chunks say; do not invent documentation. Arguments: "
         "query (1-500 characters) and optional limit (1-20, default 4). Read-only. Returns "
@@ -592,9 +592,9 @@ TurbineClassArg = Annotated[
     description=(
         "Rank the 10 Bangladesh reference sites (the seeded demo locations, not the user's own "
         "saved sites) under one turbine class, best first. Each site shows physics values "
-        "(physics_cf, physics_aep_mwh) AND ML-corrected values (corrected_cf, "
+        "(physics_cf, physics_aep_mwh) AND AI-corrected values (corrected_cf, "
         "corrected_aep_mwh, range_cf) together, plus mean_ws_ms and an extrapolating flag; "
-        "always report both and say when a site is extrapolating (outside the ML model's "
+        "always report both and say when a site is extrapolating (outside the AI model's "
         "training range, so its corrected value is less reliable). Use this when the user asks "
         "which site is best, windiest, highest or lowest, or for a ranking. Arguments: sort_by "
         "(one of physics_cf, corrected_cf, mean_ws_ms, physics_aep_mwh, corrected_aep_mwh; "
@@ -663,7 +663,7 @@ MetricArg = Annotated[
     Field(
         max_length=32,
         description=(
-            "What 'best' means: physics_cf (conservative), corrected_cf (ML upper range), "
+            "What 'best' means: physics_cf (conservative), corrected_cf (AI upper range), "
             "mean_ws_ms or physics_aep_mwh. '' = physics_cf, or physics_aep_mwh when only a "
             "budget is given."
         ),
@@ -732,7 +732,7 @@ _DESIGN_NOTE = (
         "Search the sea for the best places for a NEW wind site, each with its depth, distance "
         "to the coast, past cyclones, best turbine class, suggested turbine count and layout "
         "direction, physics and "
-        "ML yield, and whether one of the user's sites is already nearby. Saves nothing. "
+        "AI yield, and whether one of the user's sites is already nearby. Saves nothing. "
         + _DESIGN_NOTE
     ),
 )
@@ -814,7 +814,7 @@ def suggest_site_changes(
         "place found in the sea area, e.g. 'create the best site in the Bay of Bengal' or, with "
         "target_mw or budget_bdt, for a capacity or a budget. Picks "
         "the turbine class, layout direction and radius unless given. Call once per request. "
-        "Returns the new site's summary, its physics and ML yield, and warnings. " + _DESIGN_NOTE
+        "Returns the new site's summary, its physics and AI yield, and warnings. " + _DESIGN_NOTE
     ),
 )
 def create_best_site(

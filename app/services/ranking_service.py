@@ -2,7 +2,7 @@
 
 Ranks the 10 unlabelled Bangladesh reference sites from ``app/data/reference_sites.json``
 under a chosen ``TurbineClass`` using pure-Python physics yield (``app.physics.aep``)
-and the US-trained log-linear ML correction (``app.services.ml_service``).
+and the US-trained log-linear AI correction (``app.services.ml_service``).
 Reusable across API routes, chat tools, and Shadman's MCP server.
 """
 

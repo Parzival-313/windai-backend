@@ -1,6 +1,6 @@
 """Site AI executive screening summary service (`POST /api/v1/sites/{id}/summary`).
 
-Reuses deterministic resource, physics yield, and ML-corrected yield services along
+Reuses deterministic resource, physics yield, and AI-corrected yield services along
 with Groq model fallback and error handling from `chat_service`. Kept reusable for
 API routes and Shadman's MCP tools.
 """
@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.wording import NAMING_RULE
 from app.models.user import User
 from app.schemas.aep import SiteYieldOut
 from app.schemas.ml import SiteYieldMLOut
@@ -41,10 +42,10 @@ def build_summary_warnings(
     training_ws_min_ms: float,
     training_ws_max_ms: float,
 ) -> list[str]:
-    """Build deterministic screening warnings for physics vs ML upper scenario and extrapolation."""
+    """Build deterministic screening warnings for physics vs AI upper scenario and extrapolation."""
     warnings = [
         (
-            "Physics yield is the lower, conservative screening estimate; ML-corrected yield "
+            "Physics yield is the lower, conservative screening estimate; AI-corrected yield "
             "is an upper-range scenario learned from a small 30-site US demo dataset, not a "
             "prediction or bankable estimate."
         )
@@ -53,7 +54,7 @@ def build_summary_warnings(
         warnings.append(
             f"Extrapolating: site mean wind speed ({ml_yield.mean_ws_ms} m/s) is outside the "
             f"US training wind-speed range ({training_ws_min_ms}–{training_ws_max_ms} m/s); "
-            "treat the ML-corrected upper scenario with extra caution."
+            "treat the AI-corrected upper scenario with extra caution."
         )
     if physics_yield.n_turbines == 0:
         warnings.append(
@@ -159,12 +160,13 @@ def build_summary_messages(
         "Never invent, estimate, extrapolate, or cite external statistics, financial/LCOE figures, "
         "or unprovided metrics.\n"
         "- Explicitly state that the physics yield is the lower, conservative screening estimate "
-        "and the ML-corrected yield is an upper-range scenario learned from a small 30-site US "
+        "and the AI-corrected yield is an upper-range scenario learned from a small 30-site US "
         "demo dataset (not a prediction or guarantee), citing the capacity-factor range "
         "(`range_cf.low` to `range_cf.high`) and `factor`.\n"
         "- If `ml_yield.extrapolating` is true, explicitly flag and warn that the site's mean "
         "wind speed is outside the US training range (extrapolating).\n"
         "- Explicitly state that all results are demo screening data, not bankable.\n"
+        f"{NAMING_RULE}"
         f"- {language_instruction}"
     ) + _tuned_prompt_text()
     user_prompt = (

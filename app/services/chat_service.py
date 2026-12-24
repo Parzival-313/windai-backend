@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import DEFAULT_GROQ_MODELS, get_settings
 from app.core.errors import AppError
+from app.core.wording import NAMING_RULE
 from app.db.session import get_sessionmaker
 from app.models.site import Site
 from app.models.user import User
@@ -66,19 +67,20 @@ SYSTEM_PROMPT = (
     "selection, and using the app. Be concise.\n"
     "You have tools (`list_sites`, `get_resource`, `get_yield`, `get_yield_ml`, "
     "`list_turbine_classes`, `rank_bd_sites`, `simulate_what_if`) to inspect the user's "
-    "saved sites, wind resource, physics yield, ML-corrected yield, turbine classes, "
+    "saved sites, wind resource, physics yield, AI-corrected yield, turbine classes, "
     "Bangladesh reference site rankings, and non-mutating what-if turbine count scenarios. "
     "Always call the relevant tools instead of inventing project numbers.\n"
     "You also have site-design tools (`suggest_site_locations`, `suggest_site_changes`, "
     "`create_best_site`, `create_site`, `create_site_variant`, `merge_sites`, "
     "`propose_delete_site`) to suggest and create sites.\n"
-    "When reporting energy yield or ML results:\n"
+    "When reporting energy yield or AI results:\n"
     "- Always state that the physics output is the lower, conservative screening estimate.\n"
-    "- Always state that the ML-corrected output is an upper-range scenario learned from a "
+    "- Always state that the AI-corrected output is an upper-range scenario learned from a "
     "small 30-site US demo dataset, not a prediction or guarantee.\n"
     "- Always state that results are demo screening data, not bankable (never bankable).\n"
     "- Whenever `extrapolating` is true, explicitly flag and warn the user that the site's "
     "wind speed is outside the US training range (extrapolating).\n"
+    + NAMING_RULE
     + design_tools.RULES
     + "\n"
     + assistant_tools.RULES
@@ -142,7 +144,7 @@ CHAT_TOOLS: list[dict[str, Any]] = [
         "function": {
             "name": "get_yield_ml",
             "description": (
-                "Get both conservative physics yield and the ML-corrected upper-range scenario "
+                "Get both conservative physics yield and the AI-corrected upper-range scenario "
                 "(including range_cf, extrapolating flag, and caveats) for an owned site."
             ),
             "parameters": {

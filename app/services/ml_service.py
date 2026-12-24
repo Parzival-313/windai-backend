@@ -1,8 +1,8 @@
-"""Pure-Python ML correction service for screening-level energy yield.
+"""Pure-Python AI correction service for screening-level energy yield.
 
 Loads ``app/data/ml_correction.json`` once per process via ``@lru_cache`` and applies
 the log-linear OLS correction factor learned from 30 US wind farms without any heavy
-ML runtime dependencies (no scikit-learn, pandas, or torch).
+AI-library runtime dependencies (no scikit-learn, pandas, or torch).
 """
 
 import json
@@ -31,14 +31,14 @@ ML_CORRECTION_PATH = Path(__file__).resolve().parents[1] / "data" / "ml_correcti
 
 @lru_cache(maxsize=1)
 def load_ml_correction() -> MLCorrectionArtifact:
-    """Load and validate the ML correction model artifact from disk once per process."""
+    """Load and validate the AI correction model artifact from disk once per process."""
     raw = json.loads(ML_CORRECTION_PATH.read_text(encoding="utf-8"))
     return MLCorrectionArtifact.model_validate(raw)
 
 
 @dataclass(frozen=True)
 class MLCorrectionPrediction:
-    """Pure-Python ML correction result for a given physics CF and mean wind speed."""
+    """Pure-Python AI correction result for a given physics CF and mean wind speed."""
 
     physics_cf: float
     factor: float
@@ -85,7 +85,7 @@ def compute_site_yield_ml(
     n_turbines_override: int | None = None,
     turbine_class_id_override: str | None = None,
 ) -> SiteYieldMLOut:
-    """Compute both physics and ML-corrected screening yield for a persisted `Site`."""
+    """Compute both physics and AI-corrected screening yield for a persisted `Site`."""
     lat, lon = site_service.point_lat_lon(site.center)
     resource = resource_service.get_resource_for_coords(lat, lon, site_id=site.id)
     class_id = turbine_class_id_override or site.turbine_class_id
@@ -135,6 +135,6 @@ def compute_site_yield_ml(
 
 
 def get_site_yield_ml(db: Session, owner: User, site_id: uuid.UUID) -> SiteYieldMLOut:
-    """Fetch an owner-scoped site and return its physics + ML-corrected screening yield."""
+    """Fetch an owner-scoped site and return its physics + AI-corrected screening yield."""
     site = site_service.get_site(db, owner, site_id)
     return compute_site_yield_ml(db, site)

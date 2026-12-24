@@ -4,7 +4,7 @@ Writes Delta tables from AEOLUS's own data. Run it through `scripts/build_lake.p
 
 Tables
     reference_sites       the 40 reference rows of `app/data/reference_sites.json`, loaded in two
-                          commits (Delta version 0 = the 30 labelled US wind farms the ML
+                          commits (Delta version 0 = the 30 labelled US wind farms the AI
                           correction was trained on; version 1 = the 10 unlabelled Bangladesh
                           screening sites appended). The two-step load is a staged load, not a
                           claim about the project's history.

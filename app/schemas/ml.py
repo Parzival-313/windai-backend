@@ -1,4 +1,4 @@
-"""Pydantic schemas for ML-corrected screening energy yield responses (snake_case)."""
+"""Pydantic schemas for AI-corrected screening energy yield responses (snake_case)."""
 
 import uuid
 

@@ -13,7 +13,7 @@ MAX_QUESTION_LENGTH = 1000
 MAX_ADVISOR_SITES = 5
 ASSUMPTION_LABEL = "illustrative assumption, not Bangladesh market data"
 ML_FINANCIAL_CAVEAT = (
-    "ML-based financial figures are an upper-range screening scenario built on "
+    "AI-based financial figures are an upper-range screening scenario built on "
     "placeholder assumptions, not a prediction or bankable forecast."
 )
 

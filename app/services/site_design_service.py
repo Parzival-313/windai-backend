@@ -8,7 +8,7 @@ Rules (the user's, 2026-12-18):
 
 Locations: "the best site" is searched over every ~5 km sea cell of Bangladesh's waters
 (`study_grid`): cells that are too deep, too close to a border and so on are ruled out, the rest
-are ranked. The figures of the chosen places come from the same physics and ML services as the
+are ranked. The figures of the chosen places come from the same physics and AI services as the
 rest of the API.
 
 Used by the REST router, the chat tools, the agent ToolBox and the MCP server.

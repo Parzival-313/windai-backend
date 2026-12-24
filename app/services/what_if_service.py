@@ -1,6 +1,6 @@
 """Non-mutating what-if turbine count and class simulation service (B2).
 
-Computes baseline vs hypothetical physics and ML-corrected screening yield for an
+Computes baseline vs hypothetical physics and AI-corrected screening yield for an
 owner-scoped site without modifying the persisted site or turbine layout.
 Reusable across API routes, chat tools, and Shadman's MCP server.
 """

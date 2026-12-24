@@ -27,7 +27,7 @@ class SiteBrief(BaseModel):
     mean_ws_ms: float = Field(description="Mean wind speed from the resource tool, m/s")
     physics_aep_mwh: float = Field(description="Physics AEP (conservative baseline), MWh/yr")
     physics_cf: float
-    ml_aep_mwh: float = Field(description="ML-corrected AEP (upper-range scenario), MWh/yr")
+    ml_aep_mwh: float = Field(description="AI-corrected AEP (upper-range scenario), MWh/yr")
     ml_cf_low: float
     ml_cf_high: float
     extrapolating: bool
@@ -111,7 +111,7 @@ def build_agent(model: Any) -> Any:
 
     @agent.tool
     def estimate_yield(ctx: RunContext[ToolBox], site: str) -> dict[str, Any]:
-        """Physics and ML-corrected yield (AEP MWh, CF) of one site. `site` is its name or id."""
+        """Physics and AI-corrected yield (AEP MWh, CF) of one site. `site` is its name or id."""
         return ctx.deps.call("estimate_yield", **ToolBox_site_args(site))
 
     @agent.tool

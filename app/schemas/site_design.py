@@ -47,7 +47,7 @@ class YieldMetricsOut(CamelModel):
     mean_ws_ms: float
     physics_aep_mwh: float = Field(description="Conservative physics screening estimate.")
     physics_cf: float
-    corrected_aep_mwh: float = Field(description="ML upper-range scenario, not a prediction.")
+    corrected_aep_mwh: float = Field(description="AI upper-range scenario, not a prediction.")
     corrected_cf: float
     extrapolating: bool
     matched_reference: str = Field(description="Grid cell or reference point whose wind is used.")

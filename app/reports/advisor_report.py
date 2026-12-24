@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from app.core.wording import NAMING_RULE
 from app.schemas.advisor import (
     ASSUMPTION_LABEL,
     ML_FINANCIAL_CAVEAT,
@@ -14,7 +15,7 @@ from app.schemas.resource import DEMO_DISCLAIMER
 from app.services import financial_service, ml_service
 
 _YIELD_COMPARISON_NOTE = (
-    "Physics yield is the lower, conservative screening estimate; ML-corrected yield is an "
+    "Physics yield is the lower, conservative screening estimate; AI-corrected yield is an "
     "upper-range scenario learned from 30 US wind farms, not a prediction or bankable estimate."
 )
 _BASE_SCREENING_LIMITATION = (
@@ -22,7 +23,7 @@ _BASE_SCREENING_LIMITATION = (
     "and no bankable exceedance-probability analysis."
 )
 _PHYSICS_ML_LIMITATION = (
-    "Physics yield is the lower, conservative screening estimate; ML-corrected yield is an "
+    "Physics yield is the lower, conservative screening estimate; AI-corrected yield is an "
     "upper-range scenario learned from a small 30-site US demo dataset, not a prediction or "
     "bankable estimate."
 )
@@ -114,7 +115,7 @@ def _build_yield_comparison_section(
         data["ranking"] = list(ranking)
     return AdvisorReportSectionOut(
         key="yield_comparison",
-        title="Physics vs ML Yield",
+        title="Physics vs AI Yield",
         data=data,
     )
 
@@ -171,7 +172,7 @@ def _build_limitations_section(
                     f"Extrapolating ({s['name']}): site mean wind speed ({mean_ws} m/s) "
                     f"is outside the US training wind-speed range "
                     f"({artifact.training_ws_min_ms}\u2013{artifact.training_ws_max_ms} m/s); "
-                    "treat the ML-corrected upper scenario with extra caution."
+                    "treat the AI-corrected upper scenario with extra caution."
                 )
             if s["technical"]["physics"]["n_turbines"] == 0:
                 items.append(
@@ -290,7 +291,7 @@ def build_narrative_messages(
         "unprovided exceedance probabilities or DSCR; quote IRR only when the supplied "
         "`financial` section contains it.\n"
         "- When yield or financial sections exist, always present physics figures (lower, "
-        "conservative screening estimate) and ML-corrected figures (upper-range scenario learned "
+        "conservative screening estimate) and AI-corrected figures (upper-range scenario learned "
         "from 30 US farms, not a prediction or bankable forecast) side by side.\n"
         "- When the `financial` section is present, explicitly state that financial metrics are "
         f'built on "{ASSUMPTION_LABEL}" and clearly note the currency (BDT).\n'
@@ -301,6 +302,7 @@ def build_narrative_messages(
         f'- Always include the disclaimer "{DEMO_DISCLAIMER}".\n'
         "- Keep the narrative concise and complete so all supplied sections, caveats, "
         "and the disclaimer fit cleanly.\n"
+        f"{NAMING_RULE}"
         f"- {language_instruction}"
     )
     payload = {

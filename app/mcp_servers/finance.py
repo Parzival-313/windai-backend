@@ -19,9 +19,9 @@ server = MCPServer(
     version=__version__,
     instructions=(
         "Screening-level project economics in Bangladeshi taka (BDT): LCOE, NPV and IRR, from "
-        "a site's physics and ML-corrected annual energy. All cost, tariff and discount inputs "
+        "a site's physics and AI-corrected annual energy. All cost, tariff and discount inputs "
         "are ILLUSTRATIVE assumptions, not Bangladesh market data: always repeat the "
-        "assumption_label. Report physics (lower) and ML (upper-range) results together. IRR "
+        "assumption_label. Report physics (lower) and AI (upper-range) results together. IRR "
         "is null when it does not exist (the note says why); never state a number for it then. "
         "Results are demo screening data, not bankable."
     ),
@@ -52,7 +52,7 @@ def _overrides(**values: Any) -> FinancialAssumptionsOverride | None:
     annotations=_RO,
     description=(
         "LCOE (BDT/MWh), NPV (BDT) and IRR for one of the user's sites, for the physics AEP "
-        "and the ML-corrected AEP side by side, using the same numbers as the yield tools. "
+        "and the AI-corrected AEP side by side, using the same numbers as the yield tools. "
         "Identify the site by site_id or site_name. Optional overrides of the illustrative "
         "assumptions: capex_bdt_per_mw, tariff_bdt_per_mwh, discount_rate, "
         "fixed_opex_bdt_per_mw_year, project_life_years. Returns the assumptions used."
@@ -152,7 +152,7 @@ def finance_scenario(
     description=(
         "How LCOE, NPV and IRR of a site change when ONE assumption is scaled: parameter is "
         "capex_bdt_per_mw, tariff_bdt_per_mwh, discount_rate or fixed_opex_bdt_per_mw_year; "
-        "multipliers (default 0.8, 1.0, 1.2) scale it. Physics and ML-corrected energy are "
+        "multipliers (default 0.8, 1.0, 1.2) scale it. Physics and AI-corrected energy are "
         "both reported. A multiplier that makes the assumption invalid (e.g. discount rate "
         "above 100 %) is reported as an error for that row."
     ),

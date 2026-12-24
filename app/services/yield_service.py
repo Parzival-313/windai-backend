@@ -1,6 +1,6 @@
 """Site physics yield calculation service.
 
-Reusable across API routers, P4 ML correction, P5 chat tools, B2 what-if scenarios,
+Reusable across API routers, P4 AI correction, P5 chat tools, B2 what-if scenarios,
 and Shadman's MCP server.
 """
 

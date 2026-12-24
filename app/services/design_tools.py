@@ -73,7 +73,7 @@ RULES = (
     "cost per MW is an illustrative assumption unless the user gave it.\n"
     "- Before creating, if the request is vague, you may first call suggest_site_locations. "
     "After creating, report the new site's name, turbine class, count, and its physics "
-    "(conservative) and ML (upper-range) yield, plus any warnings. State turbine specs (rated "
+    "(conservative) and AI (upper-range) yield, plus any warnings. State turbine specs (rated "
     "power, rotor, hub height) only from tool results."
 )
 
