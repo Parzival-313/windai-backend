@@ -35,12 +35,16 @@ def _read_new_password(getpass_fn: Prompt) -> str:
 
 
 def demand_backtest_cmd() -> int:
-    from app.services import demand_service
+    from app.services import demand_proof, demand_service
 
     result = demand_service.backtest()
     text = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
     (demand_service.DATA / "demand_backtest.json").write_text(text + "\n", encoding="utf-8")
     print(f"{result['days']} days: {result['methods']['plan']}")
+    proof = demand_proof.compute()
+    text = json.dumps(proof, ensure_ascii=False, separators=(",", ":"))
+    demand_proof.FILE.write_text(text + "\n", encoding="utf-8")
+    print(f"{proof['days']} days with wind: {proof['methods']['both']}")
     return 0
 
 

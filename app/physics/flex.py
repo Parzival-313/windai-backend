@@ -16,7 +16,7 @@ HOURS = 24
 TOLERANCE_MW = 0.5
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class FlexLoad:
     """A group of users who can choose their hour. `usual` is what they use now, MW per hour."""
 
@@ -31,6 +31,7 @@ class Plan:
     loads: dict[str, np.ndarray]  # new use per load, MW per hour
     change: np.ndarray  # total change per hour, MW (negative = less use)
     share_used: float  # 1.0 = the full plan; lower when a grid limit held it back
+    held: list[str] = field(default_factory=list)  # left as usual: too few free hours
     problems: list[str] = field(default_factory=list)
 
 
@@ -53,17 +54,36 @@ def optimise(
     loads: list[FlexLoad],
     *,
     max_added_mw: float,
+    blocked: np.ndarray | None = None,
+    without_wind: np.ndarray | None = None,
     rounds: int = 200,
 ) -> Plan:
-    """`net_load` is the expected demand minus sun and wind, with the usual flexible use inside."""
+    """`net_load` is the expected demand minus sun and wind, with the usual flexible use inside.
+
+    `blocked`: hours in which the grid operator allows no extra load. `without_wind`: the same
+    day if the new wind farms stop; the plan must not make a higher peak then either.
+    """
+    if max_added_mw <= 0:  # the control room pressed stop: exactly nothing moves
+        usual = {x.key: x.usual.copy() for x in loads}
+        return Plan(usual, np.zeros(HOURS), 0.0, [x.key for x in loads])
+    everyone = loads
+    closed = np.zeros(HOURS, bool) if blocked is None else blocked
+
+    def cap_of(x: FlexLoad) -> np.ndarray:
+        cap = np.where(x.allowed, x.limit_mw, 0.0)
+        return np.where(closed, np.minimum(cap, x.usual), cap)
+
+    # A load whose free hours cannot hold its energy keeps its usual hours: nobody goes without.
+    loads = [x for x in everyone if cap_of(x).sum() >= x.usual.sum() - TOLERANCE_MW]
+    held = [x.key for x in everyone if x not in loads]
+    rules = {"max_added_mw": max_added_mw, "blocked": blocked, "without_wind": without_wind}
     use = {x.key: x.usual.copy() for x in loads}
     rigid = net_load - sum((x.usual for x in loads), np.zeros(HOURS))
     for _ in range(rounds):
         moved = 0.0
         for x in loads:
             others = rigid + sum((use[k] for k in use if k != x.key), np.zeros(HOURS))
-            cap = np.where(x.allowed, x.limit_mw, 0.0)
-            new = _fill(others, float(x.usual.sum()), cap)
+            new = _fill(others, float(x.usual.sum()), cap_of(x))
             moved = max(moved, float(np.abs(new - use[x.key]).max()))
             use[x.key] = new
         if moved < 0.01:
@@ -74,19 +94,20 @@ def optimise(
         return {x.key: x.usual + share * (use[x.key] - x.usual) for x in loads}
 
     share = 1.0
-    if check(net_load, loads, part(1.0), max_added_mw=max_added_mw, load_limits=False):
+    if check(net_load, loads, part(1.0), load_limits=False, **rules):
         low, high = 0.0, 1.0
         for _ in range(30):
             share = (low + high) / 2
-            if check(net_load, loads, part(share), max_added_mw=max_added_mw, load_limits=False):
+            if check(net_load, loads, part(share), load_limits=False, **rules):
                 high = share
             else:
                 low = share
         share = low
     final = part(share)
     change = sum((final[x.key] - x.usual for x in loads), np.zeros(HOURS))
-    problems = check(net_load, loads, final, max_added_mw=max_added_mw, load_limits=share == 1.0)
-    return Plan(final, change, share, problems)
+    problems = check(net_load, loads, final, load_limits=share == 1.0, **rules)
+    final |= {x.key: x.usual.copy() for x in everyone if x.key in held}
+    return Plan(final, change, share, held, problems)
 
 
 def check(
@@ -96,6 +117,8 @@ def check(
     *,
     max_added_mw: float,
     load_limits: bool = True,
+    blocked: np.ndarray | None = None,
+    without_wind: np.ndarray | None = None,
 ) -> list[str]:
     """Every rule the plan breaks, in plain words. Empty = safe to show."""
     found: list[str] = []
@@ -115,8 +138,14 @@ def check(
     after = net_load + change
     if after.max() > net_load.max() + TOLERANCE_MW:
         found.append("a new, higher peak")
+    if without_wind is not None and (
+        (without_wind + change).max() > without_wind.max() + TOLERANCE_MW
+    ):
+        found.append("a higher peak if the new wind farms stop")
     if change.max() > max_added_mw + TOLERANCE_MW:
         found.append("too much load added in one hour")
+    if blocked is not None and (change[blocked] > TOLERANCE_MW).any():
+        found.append("load added in an hour the operator has blocked")
     ramp = np.abs(np.diff(net_load)).max()
     if np.abs(np.diff(after)).max() > ramp + TOLERANCE_MW:
         found.append("a steeper hourly change than the grid has that day")

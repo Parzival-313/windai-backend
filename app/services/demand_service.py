@@ -10,6 +10,7 @@ AEOLUS only advises. It has no connection to any switch, meter or plant.
 
 import contextlib
 import hashlib
+import hmac
 import json
 import logging
 import ssl
@@ -28,17 +29,20 @@ import redis
 
 from app.core.config import get_settings
 from app.core.errors import AppError, NotFoundError
-from app.physics import demand_model, flex
+from app.physics import demand_model, flex, power
+from app.physics.aep import GenericCurve
+from app.services import atlas_service
 
 logger = logging.getLogger(__name__)
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 DHAKA = timezone(timedelta(hours=6))
 OIL, COAL, GAS, SOLAR, WIND, SHED = 1, 2, 0, 4, 5, 8
-WIND_FARM_MW = 66.0  # Khurushkul, Cox's Bazar: 22 turbines of 3 MW, nearly all wind in the log
+TRUST_LIMIT = 0.18  # an hour further than this from its expected value waits for a person
 EVENING = range(17, 23)  # official peak hours, 5 pm to 11 pm
 LIVE_PAGES = 5
-LIVE_KEY, LIVE_TTL, LIVE_RETRY = "demand:live:v1", 3600, 600
+GENERIC_SEA_CURVE = GenericCurve(rated_kw=6200.0, v_in=3.0, v_rated=10.5, v_out=25.0)  # class g62
+LIVE_KEY, LIVE_TTL, LIVE_RETRY = "demand:live:v2", 3600, 600
 
 
 @lru_cache
@@ -88,6 +92,21 @@ def saved_log() -> Log:
     )
 
 
+@lru_cache
+def sea_wind() -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """{day: (real, forecast of the day before)}, share of full power of the ten best sea places,
+    after the losses between turbines, in cables and from repairs."""
+    raw = json.loads((DATA / "sea_wind_2026.json").read_text(encoding="utf-8"))
+    return {
+        d: (sea_share() * np.array(v["real"], float), sea_share() * np.array(v["forecast"], float))
+        for d, v in raw["days"].items()
+    }
+
+
+def sea_share() -> float:
+    return 1 - assumptions()["seaWind"]["lossPct"]["value"] / 100
+
+
 # --- the flexible loads -----------------------------------------------------------------
 
 
@@ -130,6 +149,9 @@ class DayInput:
     temp_before: np.ndarray
     temp: np.ndarray
     actual: np.ndarray | None  # 24 x 9, when the day is over
+    before_expected: np.ndarray | None = None  # what the model expected for the day before
+    sea_real: np.ndarray | None = None
+    sea_forecast: np.ndarray | None = None
 
 
 def saved_day(day: date) -> DayInput:
@@ -137,24 +159,72 @@ def saved_day(day: date) -> DayInput:
     i = log.index(day)
     if i < 8 or not log.complete[i]:
         raise NotFoundError("The grid log is incomplete for that day.", code="DAY_NOT_FOUND")
+    sea = sea_wind().get(day.isoformat(), (None, None))
+    before = expect(
+        day - timedelta(days=1), log.demand()[i - 8 : i - 1], *log.temperature[i - 2 : i]
+    )
     return DayInput(
         day, log.demand()[i - 7 : i], log.hours[i - 1], log.temperature[i - 1],
-        log.temperature[i], log.hours[i],
+        log.temperature[i], log.hours[i], before, *sea,
     )  # fmt: skip
 
 
-def forecast(x: DayInput) -> np.ndarray:
-    features, level = demand_model.day_features(x.day, x.lags, x.temp_before, x.temp)
+def expect(day: date, lags: np.ndarray, temp_before: np.ndarray, temp: np.ndarray) -> np.ndarray:
+    features, level = demand_model.day_features(day, lags, temp_before, temp)
     return demand_model.predict(model(), features, level)
 
 
-def _plan(x: DayInput, expected: np.ndarray, sizes: dict[str, float], wind_mw: float) -> flex.Plan:
-    """Uses only what is known the evening before: the forecast, and yesterday's sun and wind."""
-    wind = x.before[:, WIND] * (1 + wind_mw / WIND_FARM_MW)
-    net = expected - x.before[:, SOLAR] - wind
-    return flex.optimise(
-        net, flex_loads(x.day, sizes), max_added_mw=assumptions()["maxAddedMw"]["value"]
-    )
+def forecast(x: DayInput) -> np.ndarray:
+    return expect(x.day, x.lags, x.temp_before, x.temp)
+
+
+def data_check(x: DayInput) -> dict[str, Any]:
+    """Can yesterday's meter data be trusted? A false or broken reading stands out from what the
+    model expected, either in one hour or as a shift of the whole day."""
+    if x.before_expected is None:
+        return {"ok": False, "why": "Yesterday's data could not be compared with a forecast"}
+    off = x.before.sum(axis=1) / x.before_expected - 1
+    level = float(np.median(off))
+    hour = int(np.abs(off - level).argmax())
+    worst = float(off[hour] - level)
+    if abs(level) > TRUST_LIMIT:
+        return {"ok": False, "why": f"The whole of yesterday is {100 * level:+.0f} % off"}
+    if abs(worst) > TRUST_LIMIT:
+        return {"ok": False, "why": f"{hour:02d}:00 yesterday is {100 * worst:+.0f} % off"}
+    return {"ok": True, "why": f"Largest gap {100 * abs(worst):.0f} %"}
+
+
+@dataclass(frozen=True)
+class Limits:
+    """What the control room allows. It can only make a plan smaller."""
+
+    max_added_mw: float = 900.0
+    blocked_hours: tuple[int, ...] = ()
+
+    def kwargs(self) -> dict[str, Any]:
+        cap = min(self.max_added_mw, assumptions()["maxAddedMw"]["value"])
+        blocked = np.isin(np.arange(24), self.blocked_hours) if self.blocked_hours else None
+        return {"max_added_mw": cap, "blocked": blocked}
+
+
+NO_LIMITS = Limits()
+
+
+def _plan(
+    x: DayInput,
+    expected: np.ndarray,
+    sizes: dict[str, float],
+    wind_mw: float,
+    limits: Limits = NO_LIMITS,
+) -> flex.Plan:
+    """Uses only what is known the evening before: the forecasts, and yesterday's sun and wind."""
+    calm = expected - x.before[:, SOLAR] - x.before[:, WIND]
+    net, backup = calm, None
+    if wind_mw > 0:
+        if x.sea_forecast is None:
+            raise NotFoundError("There is no wind forecast for that day.", code="WIND_NOT_FOUND")
+        net, backup = calm - wind_mw * x.sea_forecast, calm
+    return flex.optimise(net, flex_loads(x.day, sizes), without_wind=backup, **limits.kwargs())
 
 
 def _score(change: np.ndarray, hours: np.ndarray) -> dict[str, float]:
@@ -164,7 +234,9 @@ def _score(change: np.ndarray, hours: np.ndarray) -> dict[str, float]:
     )  # fmt: skip
 
 
-def _savings(change: np.ndarray, hours: np.ndarray, wind_mw: float) -> dict[str, Any]:
+def _savings(
+    change: np.ndarray, hours: np.ndarray, sea_mw: np.ndarray | None = None
+) -> dict[str, Any]:
     usage = hours.sum(axis=1)
     after = usage + change
     evening = list(EVENING)
@@ -179,18 +251,13 @@ def _savings(change: np.ndarray, hours: np.ndarray, wind_mw: float) -> dict[str,
         oilBurntMwh=float(hours[:, OIL].sum()),
         outageMwh=float(hours[:, SHED].sum()),
     )
-    if wind_mw > 0:
-        extra = hours[:, WIND] / WIND_FARM_MW * wind_mw
-        both = _score(change - extra, hours)
-        out["wind"] = {
-            "energyMwh": float(extra.sum()),
-            "fuelSavedBdt": both["fuelSavedBdt"] - out["fuelSavedBdt"],
-            "co2AvoidedT": both["co2AvoidedT"] - out["co2AvoidedT"],
-            "outageAvoidedMwh": both["outageAvoidedMwh"] - out["outageAvoidedMwh"],
-            "valueBdt": both["fuelSavedBdt"]
-            + both["outageAvoidedMwh"] * 1000 * fuel().oil_bdt
-            - out["valueBdt"],
-        }
+    if sea_mw is not None:
+        both = _score(change - sea_mw, hours)
+        both["valueBdt"] = both["fuelSavedBdt"] + both["outageAvoidedMwh"] * 1000 * fuel().oil_bdt
+        both["peakCutMw"] = float(usage.max() - (after - sea_mw).max())
+        out["total"] = both  # moved use and new wind together
+        keys = ("fuelSavedBdt", "co2AvoidedT", "outageAvoidedMwh", "valueBdt")
+        out["wind"] = {"energyMwh": float(sea_mw.sum())} | {k: both[k] - out[k] for k in keys}
     return out
 
 
@@ -198,9 +265,11 @@ def _round(values: Any, digits: int = 0) -> list[float]:
     return [round(float(v), digits) if digits else round(float(v)) for v in values]
 
 
-def build_plan(x: DayInput, sizes: dict[str, float], wind_mw: float) -> dict[str, Any]:
+def build_plan(
+    x: DayInput, sizes: dict[str, float], wind_mw: float, limits: Limits = NO_LIMITS
+) -> dict[str, Any]:
     expected = forecast(x)
-    plan = _plan(x, expected, sizes, wind_mw)
+    plan = _plan(x, expected, sizes, wind_mw, limits)
     if plan.problems:  # never show a plan that breaks a rule
         raise AppError(
             "No safe plan was found for these inputs.", code="PLAN_NOT_SAFE", status_code=422,
@@ -210,7 +279,11 @@ def build_plan(x: DayInput, sizes: dict[str, float], wind_mw: float) -> dict[str
     names = {i["key"]: i for i in assumptions()["loads"]}
     loads = flex_loads(x.day, sizes)
     reference = x.actual if x.actual is not None else x.before
-    saved = _savings(plan.change, reference, wind_mw)
+    sea = None
+    if wind_mw > 0:  # a day that is not over yet is scored on its wind forecast
+        blown = x.sea_real if x.sea_real is not None and x.actual is not None else x.sea_forecast
+        sea = wind_mw * blown
+    saved = _savings(plan.change, reference, sea)
     out: dict[str, Any] = {
         "day": x.day.isoformat(),
         "isReplay": x.actual is not None,
@@ -233,21 +306,61 @@ def build_plan(x: DayInput, sizes: dict[str, float], wind_mw: float) -> dict[str
             for load in loads
         ],
         "shareUsed": round(plan.share_used, 3),
-        "checks": SAFETY_CHECKS,
+        "held": plan.held,
+        "checks": SAFETY_CHECKS
+        + ([WIND_CHECK] if wind_mw > 0 else [])
+        + ([BLOCKED_CHECK] if limits.blocked_hours else []),
+        "dataCheck": data_check(x),
+        "limits": {
+            "maxAddedMw": limits.max_added_mw,
+            "blockedHours": sorted(set(limits.blocked_hours)),
+        },
         "savings": {
             k: ({a: round(b, 1) for a, b in v.items()} if isinstance(v, dict) else round(v, 1))
             for k, v in saved.items()
         },
         "windMw": wind_mw,
+        "seaForecast": None if wind_mw <= 0 else _round(wind_mw * x.sea_forecast),
+        "seaReal": None if wind_mw <= 0 or x.actual is None else _round(wind_mw * x.sea_real),
     }
     if x.actual is not None:
         real = x.actual.sum(axis=1)
         out["forecastErrorPct"] = round(float(100 * np.mean(np.abs(expected - real) / real)), 2)
-    # Same inputs, same plan, same id: anyone can run it again and compare.
-    out["planId"] = hashlib.sha256(
-        json.dumps(out, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()[:16]
+    out["planId"] = plan_id(out)
+    out["signature"] = sign(out)
     return out
+
+
+def _whole(value: Any) -> Any:
+    """1.0 and 1 are the same number: a browser drops the ".0" when it saves a plan."""
+    if isinstance(value, dict):
+        return {k: _whole(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_whole(v) for v in value]
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def _plan_text(plan: dict[str, Any]) -> bytes:
+    apart = ("planId", "signature", "usageSoFar", "readAt")
+    body = _whole({k: v for k, v in plan.items() if k not in apart})
+    return json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+
+
+def plan_id(plan: dict[str, Any]) -> str:
+    """Same inputs, same plan, same id: anyone can run it again and compare."""
+    return hashlib.sha256(_plan_text(plan)).hexdigest()[:16]
+
+
+def sign(plan: dict[str, Any]) -> str:
+    """Only this server can make it, so a control room can see if a plan was changed on the way."""
+    secret = get_settings().jwt_secret.get_secret_value().encode()
+    key = hmac.new(secret, b"aeolus demand plan v1", hashlib.sha256).digest()
+    return hmac.new(key, _plan_text(plan), hashlib.sha256).hexdigest()
+
+
+def is_genuine(plan: dict[str, Any]) -> bool:
+    given = plan.get("signature")
+    return isinstance(given, str) and hmac.compare_digest(given.encode(), sign(plan).encode())
 
 
 SAFETY_CHECKS = [
@@ -257,10 +370,14 @@ SAFETY_CHECKS = [
     "No hourly change is steeper than the grid already has that day",
     "The load added in one hour stays under the set limit",
 ]
+WIND_CHECK = "If every new wind farm stops, the plan still makes no higher peak"
+BLOCKED_CHECK = "No load is added in the hours the operator has blocked"
 
 
-def replay(day: date, sizes: dict[str, float], wind_mw: float) -> dict[str, Any]:
-    return build_plan(saved_day(day), sizes, wind_mw)
+def replay(
+    day: date, sizes: dict[str, float], wind_mw: float, limits: Limits = NO_LIMITS
+) -> dict[str, Any]:
+    return build_plan(saved_day(day), sizes, wind_mw, limits)
 
 
 # --- proof: every complete day of the test year -----------------------------------------------
@@ -309,7 +426,7 @@ def _economics(s: dict[str, float], days_run: int, sizes: dict[str, float]) -> d
     }
 
 
-def backtest(sizes: dict[str, float] | None = None, wind_mw: float = 0.0) -> dict[str, Any]:
+def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
     log = saved_log()
     first = max(8, (date(2026, 1, 1) - log.start).days)
     rows: list[dict[str, Any]] = []
@@ -324,7 +441,7 @@ def backtest(sizes: dict[str, float] | None = None, wind_mw: float = 0.0) -> dic
         errors.append(np.abs(expected - real) / real)
         simple.append(np.abs(x.lags[-1] - real) / real)
         loads = flex_loads(x.day, sizes or {})
-        ours = _plan(x, expected, sizes or {}, wind_mw)
+        ours = _plan(x, expected, sizes or {}, 0.0)
         if ours.problems:
             raise RuntimeError(f"unsafe plan on {x.day}: {ours.problems}")
         known = flex.optimise(
@@ -334,7 +451,7 @@ def backtest(sizes: dict[str, float] | None = None, wind_mw: float = 0.0) -> dic
         for name, change in (
             ("plan", ours.change), ("rule", _rule_of_thumb(loads)), ("perfect", known.change)
         ):  # fmt: skip
-            s = _savings(change, x.actual, 0.0)
+            s = _savings(change, x.actual)
             sums = totals.setdefault(name, {})
             for k, v in s.items():
                 sums[k] = sums.get(k, 0.0) + v
@@ -400,7 +517,7 @@ def days() -> dict[str, Any]:
     usable = [
         (log.start + timedelta(days=i)).isoformat()
         for i in range(8, len(log.hours))
-        if log.complete[i]
+        if log.complete[i] and (log.start + timedelta(days=i)).isoformat() in sea_wind()
     ]
     return {"days": usable, "suggested": assumptions()["suggestedDays"]}
 
@@ -498,6 +615,7 @@ def _fetch_live(now: datetime) -> dict[str, Any]:
         )
         r.raise_for_status()
         weather = r.json()
+        sea = _live_sea_wind(c)
     by_day: dict[str, list[Any]] = {}
     for when, values in seen.items():
         by_day.setdefault(when.date().isoformat(), [None] * 24)[when.hour] = values
@@ -506,7 +624,40 @@ def _fetch_live(now: datetime) -> dict[str, Any]:
         for t, v in zip(city["hourly"]["time"], city["hourly"]["temperature_2m"], strict=True):
             row = temperature.setdefault(t[:10], [0.0] * 24)
             row[int(t[11:13])] += share * float(v)
-    return {"readAt": now.isoformat(), "days": by_day, "temperature": temperature}
+    return {"readAt": now.isoformat(), "days": by_day, "temperature": temperature, "sea": sea}
+
+
+def _live_sea_wind(c: httpx.Client) -> dict[str, list[float]]:
+    """{day: 24 shares of full power} for the ten best sea places. Empty when it cannot be read."""
+    atlas = json.loads(atlas_service.atlas_json())
+    places = atlas["order"][:10]
+    curve = GENERIC_SEA_CURVE
+    try:
+        r = c.get(
+            get_settings().open_meteo_base_url,
+            params={
+                "latitude": ",".join(str(atlas["lat"][i]) for i in places),
+                "longitude": ",".join(str(atlas["lon"][i]) for i in places),
+                "hourly": "wind_speed_80m,wind_speed_120m",
+                "forecast_days": 2,
+                "wind_speed_unit": "ms",
+                "timezone": "Asia/Dhaka",
+            },
+        )
+        r.raise_for_status()
+        out: dict[str, list[float]] = {}
+        for place in r.json():
+            h = place["hourly"]
+            for t, a, b in zip(h["time"], h["wind_speed_80m"], h["wind_speed_120m"], strict=True):
+                row = out.setdefault(t[:10], [0.0] * 24)
+                # 100 m lies almost half way between the two on the usual wind profile
+                row[int(t[11:13])] += (
+                    sea_share() * power.power_kw(curve, 0.45 * a + 0.55 * b) / 6200 / len(places)
+                )
+        return out
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        logger.warning("live sea wind not available", extra={"error": str(exc)[:200]})
+        return {}
 
 
 def _live() -> dict[str, Any] | None:
@@ -556,28 +707,39 @@ def today_input() -> tuple[DayInput, str] | None:
     today = datetime.now(DHAKA).date()
     log = saved_log()
     days_before = []
-    for back in range(7, 0, -1):
+    for back in range(8, 0, -1):
         day = today - timedelta(days=back)
         hours = _complete(live["days"].get(day.isoformat()))
         if hours is None and log.start <= day <= log.last and log.complete[log.index(day)]:
             hours = log.hours[log.index(day)]
-        if hours is None:
+        if hours is None and back < 8:
             return None
         days_before.append(hours)
+    eighth, days_before = days_before[0], days_before[1:]
     temps = live["temperature"]
     t0, t1 = temps.get((today - timedelta(days=1)).isoformat()), temps.get(today.isoformat())
     if t0 is None or t1 is None:
         return None
+    yesterday = today - timedelta(days=1)
+    t2 = temps.get((today - timedelta(days=2)).isoformat())
+    expected = None
+    if eighth is not None and t2 is not None:
+        lags = np.array([d.sum(axis=1) for d in [eighth, *days_before[:-1]]])
+        expected = expect(yesterday, lags, np.array(t2), np.array(t0))
+    sea = (live.get("sea") or {}).get(today.isoformat())
     return (
         DayInput(
             today, np.array([d.sum(axis=1) for d in days_before]), days_before[-1],
-            np.array(t0), np.array(t1), None,
+            np.array(t0), np.array(t1), None, expected, None,
+            None if sea is None else np.array(sea),
         ),
         live["readAt"],
     )  # fmt: skip
 
 
-def today_plan(sizes: dict[str, float], wind_mw: float) -> dict[str, Any]:
+def today_plan(
+    sizes: dict[str, float], wind_mw: float, limits: Limits = NO_LIMITS
+) -> dict[str, Any]:
     found = today_input()
     if found is None:
         raise AppError(
@@ -586,7 +748,7 @@ def today_plan(sizes: dict[str, float], wind_mw: float) -> dict[str, Any]:
             status_code=503,
         )
     x, read_at = found
-    out = build_plan(x, sizes, wind_mw)
+    out = build_plan(x, sizes, wind_mw, limits)
     live = _live()
     hours = (live or {}).get("days", {}).get(x.day.isoformat())
     if hours:  # what has been measured so far today, to compare with the forecast

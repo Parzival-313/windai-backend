@@ -242,7 +242,7 @@ def test_replay_route_is_public_and_repeatable(client):
     first, second = (client.post("/api/v1/demand/plan", json=body).json() for _ in range(2))
     assert first == second and len(first["planId"]) == 16
     assert first["savings"]["wind"]["energyMwh"] > 0
-    assert len(first["checks"]) == 5
+    assert len(first["checks"]) == 6  # five for the grid, one for the wind
 
 
 @pytest.mark.parametrize(

@@ -6,11 +6,11 @@ advice only; it is not connected to any switch, meter or power plant.
 
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
 from app.core.rate_limit import limiter
 from app.schemas.demand import PlanIn
-from app.services import demand_service
+from app.services import demand_proof, demand_service
 
 router = APIRouter(prefix="/demand", tags=["demand response"])
 
@@ -33,6 +33,20 @@ def backtest() -> dict[str, Any]:
     return demand_service.default_backtest()
 
 
+@router.get(
+    "/wind-backtest",
+    summary="The same year with new wind farms at sea: ranges, cost, payback (no auth)",
+)
+def wind_backtest() -> dict[str, Any]:
+    return demand_proof.saved()
+
+
+@router.get("/drills", summary="Safety drills, run now: bad plans and false data (no auth)")
+@limiter.limit("60/minute")
+def drills(request: Request) -> dict[str, Any]:
+    return demand_proof.drills()
+
+
 @router.post(
     "/plan",
     summary="Plan one day: forecast, load shifting, safety checks, savings (no auth)",
@@ -45,6 +59,32 @@ def backtest() -> dict[str, Any]:
 )
 @limiter.limit("240/minute")  # one Wi-Fi is one address, and each slider move asks again
 def plan(request: Request, body: PlanIn) -> dict[str, Any]:
+    return _make(body)
+
+
+@router.post("/plan/csv", summary="The same plan as a table for a spreadsheet (no auth)")
+@limiter.limit("60/minute")
+def plan_csv(request: Request, body: PlanIn) -> Response:
+    return Response(demand_proof.as_csv(_make(body)), media_type="text/csv")
+
+
+@router.post(
+    "/plan/event",
+    summary="The same plan in the shape of an OpenADR 3 event, for a utility's system (no auth)",
+)
+@limiter.limit("60/minute")
+def plan_event(request: Request, body: PlanIn) -> dict[str, Any]:
+    return demand_proof.as_event(_make(body))
+
+
+@router.post("/plan/verify", summary="Was this plan made here, and is it unchanged? (no auth)")
+@limiter.limit("60/minute")
+def verify(request: Request, plan: dict[str, Any]) -> dict[str, bool]:
+    return {"genuine": demand_service.is_genuine(plan)}
+
+
+def _make(body: PlanIn) -> dict[str, Any]:
+    limits = demand_service.Limits(body.max_added_mw, tuple(body.blocked_hours))
     if body.day is None:
-        return demand_service.today_plan(body.sizes(), body.wind_mw)
-    return demand_service.replay(body.day, body.sizes(), body.wind_mw)
+        return demand_service.today_plan(body.sizes(), body.wind_mw, limits)
+    return demand_service.replay(body.day, body.sizes(), body.wind_mw, limits)

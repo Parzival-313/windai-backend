@@ -25,7 +25,7 @@ While the page is off or outside its dates, all three answer 403 `SHOWCASE_CLOSE
 | POST | `/draft/built-in` | Start again from the built-in text; the team stays |
 | POST | `/photos` | Raw JPG, PNG or WebP, at most 8 MB; becomes a 400 x 400 square |
 
-Text may contain live numbers such as `{{live.sites}}` or `{{w.realPct}}`. HTML is rebuilt from a short list of safe tags.
+Text may contain live numbers such as `{{live.sites}}`, `{{w.realPct}}` (wind) or `{{g.bothPct}}` (test year). HTML is rebuilt from a short list of safe tags.
 
 ## Add a new kind of section
 

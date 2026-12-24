@@ -107,7 +107,7 @@ TOOLS: list[dict[str, Any]] = [
                 "type": "string",
                 "description": "A day of 2026 as YYYY-MM-DD to replay; omit for today's grid.",
             },
-            "wind_mw": {"type": "number", "description": "Extra wind farms in MW, 0 to 2000."},
+            "wind_mw": {"type": "number", "description": "New wind farms at sea in MW, 0 to 2000."},
         },
         [],
     ),

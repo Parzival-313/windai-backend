@@ -25,7 +25,7 @@ from app.models.showcase import ShowcaseView
 from app.models.site import Site, Turbine
 from app.models.turbine_class import TurbineClass
 from app.models.user import User
-from app.services import chat_agents, health_service, wind_facts
+from app.services import chat_agents, demand_proof, demand_service, health_service, wind_facts
 from app.services.showcase_service import DHAKA
 
 logger = logging.getLogger(__name__)
@@ -161,7 +161,12 @@ _FEATURES = (
     ("Data lake with history", "Data", "/api/v1/analytics/query", "Data lake"),
     ("Tools for other AI assistants (MCP)", "Data", None, None),
     ("Graph of sites and turbines", "Data", None, "Knowledge graph"),
-    ("Grid planner (side tool)", "Data", "/api/v1/demand/plan", None),
+    ("Day-ahead forecast of electricity demand", "Grid", "/api/v1/demand/plan", None),
+    ("Plan for use that can wait, with grid checks", "Grid", "/api/v1/demand/plan", None),
+    ("Stop button and closed hours for the control room", "Grid", "/api/v1/demand/plan", None),
+    ("Safety drills", "Grid", "/api/v1/demand/drills", None),
+    ("Signed plans that show any change", "Grid", "/api/v1/demand/plan/verify", None),
+    ("Plan as CSV or OpenADR 3 shaped event", "Grid", "/api/v1/demand/plan/event", None),
 )
 
 
@@ -197,6 +202,11 @@ def _wind(app: FastAPI, db: Session) -> dict[str, Any]:
     return wind_facts.facts(db)
 
 
+def _grid(app: FastAPI, db: Session) -> dict[str, Any]:
+    alone = {k: v for k, v in demand_service.default_backtest().items() if k != "daily"}
+    return {"year": demand_proof.saved(), "alone": alone}
+
+
 BLOCKS: dict[str, Callable[[FastAPI, Session], dict[str, Any]]] = {
     "counts": _counts,
     "api": _api,
@@ -206,6 +216,7 @@ BLOCKS: dict[str, Callable[[FastAPI, Session], dict[str, Any]]] = {
     "features": _features,
     "views": _views,
     "wind": _wind,
+    "grid": _grid,
 }
 
 
@@ -259,6 +270,75 @@ def _wind_values(w: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def _grid_values(g: dict[str, Any]) -> dict[str, str]:
+    year, alone = g["year"], g["alone"]
+    m, e, check = year["methods"], year["economics"], year["dataCheck"]
+    a = demand_service.assumptions()
+    billion = {
+        "windBuild": e["windBuildBdt"],
+        "windRun": e["windRunBdtPerYear"],
+        "windValue": e["windValueBdtPerYear"],
+        "moveSetup": e["moveSetupBdt"],
+        "moveRun": e["moveRunBdtPerYear"],
+        "moveValue": e["moveExtraValueBdtPerYear"],
+        "bothValue": e["bothValueBdtPerYear"],
+        "bothCost": e["windBuildBdt"] + e["moveSetupBdt"],
+        "moveFuel": -m["move"]["fuelSavedBdt"],
+        "bothFuel": m["both"]["fuelSavedBdt"],
+    }
+    out = {f"g.{k}Billion": f"{v / 1e9:,.1f}" for k, v in billion.items()}
+    for name, x in m.items():
+        out |= {
+            f"g.{name}Pct": f"{x['outageAvoidedPct']:.0f}",
+            f"g.{name}Gwh": f"{x['outageAvoidedGwh']:,.0f}",
+            f"g.{name}Peak": f"{x['peakCutMw']:,}",
+            f"g.{name}Worse": str(x["worsePeakDays"]),
+            f"g.{name}Co2": f"{abs(x['co2AvoidedT']) / 1000:,.0f},000",
+        }
+    return out | {
+        "g.days": str(year["days"]),
+        "g.windMw": f"{year['windMw']:,}",
+        "g.windAvoidedGwh": f"{m['wind']['outageAvoidedGwh']:,.0f}",
+        "g.windSharePct": f"{year['windSharePct']}",
+        "g.windMiss": f"{year['windMissPoints']}",
+        "g.outageGwh": f"{year['outageGwh']:,.0f}",
+        "g.cutDays": str(alone["cutDays"]),
+        "g.logDays": str(alone["days"]),
+        "g.lowPct": f"{year['range']['outageAvoidedPct'][0]:.0f}",
+        "g.highPct": f"{year['range']['outageAvoidedPct'][1]:.0f}",
+        "g.lowPeak": f"{year['range']['peakCutMw'][0]:,.0f}",
+        "g.highPeak": f"{year['range']['peakCutMw'][1]:,.0f}",
+        "g.forecastMiss": f"{alone['forecastMapePct']:.1f}",
+        "g.yesterdayMiss": f"{alone['yesterdayMapePct']:.1f}",
+        "g.enabledMw": f"{e['enabledMw']:,}",
+        "g.windPayback": f"{e['windPaybackYears']:.0f}",
+        "g.movePayback": f"{e['movePaybackYears']:.0f}",
+        "g.movePaybackLow": f"{alone['economics']['paybackLowYears']}",
+        "g.movePaybackHigh": f"{alone['economics']['paybackHighYears']}",
+        "g.bothPayback": f"{e['bothPaybackYears']:.0f}",
+        "g.kwYear": f"{e['managedBdtPerKwYear']:,}",
+        "g.kwhMoved": f"{e['managedBdtPerKwhMoved']:.1f}",
+        "g.kwhCut": f"{e['managedBdtPerKwhCutAvoided']:.0f}",
+        "g.kwhCutFuel": f"{e['movedFuelBdtPerKwhCutAvoided']:.0f}",
+        "g.oilPrice": f"{a['fuel']['oilBdtPerKwh']['value']:.0f}",
+        "g.fee": f"{e['feeBdtPerKwYear']:,}",
+        "g.ownCost": f"{e['ownCostBdtPerKwYear']:,}",
+        "g.breakEven": str(e["breakEvenMw"]),
+        "g.feeShare": f"{e['feeShareOfValuePct']:.0f}",
+        "g.usd100mMw": f"{e['usd100mManagedMw']:,}",
+        "g.studyUsd": f"{e['studyUsdPerMw']:,}",
+        "g.usd100mStudyMw": f"{e['usd100mStudiesMw']:,}",
+        "g.held": str(check["daysHeld"]),
+        "g.caught20": str(check["caughtPct"]["oneHour20"]),
+        "g.caught30": str(check["caughtPct"]["oneHour30"]),
+        "g.caught15": str(check["caughtPct"]["oneHour15"]),
+        "g.caughtDay": str(check["caughtPct"]["wholeDay30"]),
+        "g.smaller": str(year["plansMadeSmaller"]),
+        "g.octWind": f"{year['months'][9]['windAvoidedGwh']:.0f}",
+        "g.octBoth": f"{year['months'][9]['bothAvoidedGwh']:.0f}",
+    }
+
+
 def _values(b: dict[str, Any]) -> dict[str, str]:
     """Numbers that the text may use as {{name}}."""
     out: dict[str, str] = {}
@@ -274,6 +354,8 @@ def _values(b: dict[str, Any]) -> dict[str, str]:
         out |= {"live.version": h["version"], "live.schema": str(h["schema"])}
     if w := b.get("wind"):
         out |= _wind_values(w)
+    if grid := b.get("grid"):
+        out |= _grid_values(grid)
     return out
 
 

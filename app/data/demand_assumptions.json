@@ -7,10 +7,10 @@
     {"name": "Khulna", "lat": 22.82, "lon": 89.55, "share": 0.15}
   ],
   "suggestedDays": [
-    {"day": "2026-04-22", "why": "Irrigation season, hot evening"},
-    {"day": "2026-08-30", "why": "Load shedding all day"},
-    {"day": "2026-10-12", "why": "Power cuts near the yearly average"},
-    {"day": "2026-12-15", "why": "A calm winter day"}
+    {"day": "2026-09-23", "why": "A windy day with power cuts. Wind helps more here than on most days"},
+    {"day": "2026-10-12", "why": "Almost no wind. Only moved use can help"},
+    {"day": "2026-08-30", "why": "Power cuts all day, too many for either"},
+    {"day": "2026-04-22", "why": "Irrigation season, hot evening"}
   ],
   "loads": [
     {
@@ -60,6 +60,20 @@
     "enableUsdPerKw": {"value": 200, "low": 70, "high": 400, "source": "Lawrence Berkeley National Laboratory, 2015: median of 56 US systems", "url": "https://www.osti.gov/servlets/purl/1373278"},
     "runUsdPerKwYear": {"value": 10.8, "source": "RMI, 2024: upper estimate for Delhi", "url": "https://rmi.org/wp-content/uploads/dlm_uploads/2024/07/transforming_delhis_power_grid.pdf"},
     "bdtPerUsd": {"value": 122.8, "source": "Implied by IEEFA's subsidy figure in both currencies (386.7 billion BDT = 3.15 billion USD)"}
+  },
+  "seaWind": {
+    "lossPct": {"value": 10, "basis": "Our assumption for losses between turbines, in cables and from repairs."},
+    "buildUsdPerKw": {"value": 2852, "source": "IRENA, Renewable power generation costs in 2024 (world average for wind at sea)", "url": "https://www.irena.org/-/media/Files/IRENA/Agency/Publication/2025/Jul/IRENA_TEC_RPGC_in_2024_Summary_2025.pdf"},
+    "runPctOfBuild": {"value": 2.5, "basis": "Our assumption: yearly running cost as a share of the build cost, the same share as in the site finder."}
+  },
+  "business": {
+    "basis": "Our assumptions, not quoted prices. No customer has agreed to them.",
+    "feeBdtPerKwYear": 600,
+    "variableBdtPerKwYear": 150,
+    "teamBdtPerYear": 30000000,
+    "programmeYears": 10,
+    "interestPct": 10,
+    "studyShareOfBuildPct": 0.1
   },
   "tariffs": {
     "source": "BERC order of 3 June 2026",

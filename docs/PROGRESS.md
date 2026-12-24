@@ -297,3 +297,19 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - **Always say with it:** one plant; checked after it was built; our range is wide and also holds the owner's figure; another turbine
   class; zero output in 36 % of hours for unknown reasons; counted as 66 MW the real share is about 15 %, just below our range.
 - Prices on the business slides (0.1 % of build cost) are our assumption.
+
+## Wind and demand in one story (2026-12-25)
+
+- **User decision:** wind stays the story, and the pitch must also answer every judging point, without naming the points in the
+  titles. This replaces "demand response is off the pitch" above. The map from point to slide is in `docs/DEMO_SCRIPT.md`.
+- **One plan for both:** `physics/flex.py` and `services/demand_service.py` plan around new wind farms at the best Sea Atlas places
+  (`data/sea_wind_2026.json`, made by `scripts/build_sea_wind.py`). New: stop button, closed hours, a limit per hour, a check that the
+  plan still holds when every new wind farm stops, a check of yesterday's data, signed plans, CSV and an OpenADR 3 shaped event.
+- **Test year** (`services/demand_proof.py`, result in `data/demand_wind_backtest.json`, repeat with `python -m app.cli demand-backtest`):
+  335 days, 1,000 MW of new wind, 1,050 MW of use that can wait. Power cuts avoided: wind alone 22.3 %, with the plan 27.6 %.
+  Peak for power plants 198 and 658 MW lower. Days with a worse peak: fixed rule 63, ours 4.
+- **Money:** moving use pays back in 6.1 years, wind in 19.5, both in 16.9. The fee and our own cost are assumptions.
+- **Page:** twelve new slides, demo in four steps (usage, forecast, control, savings), sixteen new or rewritten sections.
+- **Always say with it:** a simulation, no pilot, customer, expert review, security audit or certificate; the wind farms do not exist;
+  moving use without new wind raises CO2; the data check misses most errors of 15 %.
+

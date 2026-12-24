@@ -1,54 +1,54 @@
 {
  "title": "AEOLUS",
- "tagline": "Find the right place for wind power in Bangladesh, before you spend the money",
+ "tagline": "Wind power for Bangladesh: in the right place, at the right hour",
  "teamName": "",
  "sections": [
   {
    "id": "problem",
    "part": "pitch",
-   "title": "Our biggest wind plant makes {{w.shortfallPct}} % less than expected",
-   "lead": "Cox's Bazar cost 116.5 million dollars. It should make {{w.expectedGwh}} GWh a year. The grid log shows {{w.realGwh}}.",
+   "title": "Power was cut on {{g.cutDays}} of {{g.logDays}} days this year",
+   "lead": "Homes, farms and factories lost {{g.outageGwh}} GWh. New wind should help, but our biggest wind plant makes {{w.shortfallPct}} % less than planned.",
    "body": "",
-   "visual": "wind-plan-real",
+   "visual": "grid-problem",
    "diagram": "",
    "hidden": false
   },
   {
    "id": "solution",
    "part": "pitch",
-   "title": "Know what a wind site is worth before you pay",
-   "lead": "AEOLUS checks Bangladesh's whole sea and gives each place a careful energy number, a price and a next step.",
+   "title": "Put wind in the right place. Use it at the right hour",
+   "lead": "AEOLUS finds the site, forecasts tomorrow, and plans which electricity use can wait. A person decides.",
    "body": "",
-   "visual": "wind-steps",
+   "visual": "grid-steps",
    "diagram": "",
    "hidden": false
   },
   {
    "id": "demo",
    "part": "pitch",
-   "title": "Find a wind site now",
-   "lead": "Choose a plant size. AEOLUS searches the Bay of Bengal while you watch.",
+   "title": "Follow one real day, from use to savings",
+   "lead": "Pick a day and place up to 1,000 MW of new wind at sea.",
    "body": "",
-   "visual": "wind-demo",
+   "visual": "grid-demo",
    "diagram": "",
    "hidden": false
   },
   {
    "id": "traction",
    "part": "pitch",
-   "title": "Our estimate is closer than the owner's",
-   "lead": "The real plant makes {{w.realPct}} % of full power. AEOLUS says {{w.aiPct}} %. The owner expected {{w.expectedPct}} %.",
-   "body": "<ul><li>One plant, checked after it was built. Repairs may also lower the real number.</li><li>The software works today. We have no pilot, customer or income yet.</li></ul>",
-   "visual": "wind-check",
+   "title": "Over {{g.days}} days, power cuts would have been {{g.bothPct}} % smaller",
+   "lead": "We replayed 2026 with {{g.windMw}} MW of new wind at sea and {{g.enabledMw}} MW of use that can wait.",
+   "body": "<ul><li>The AI saw only the days before. The score uses what the power plants really did.</li><li>Likely range: {{g.lowPct}} to {{g.highPct}} %. This is a simulation. We have no pilot, customer or income yet.</li></ul>",
+   "visual": "grid-year",
    "diagram": "",
    "hidden": false
   },
   {
    "id": "why-now",
    "part": "pitch",
-   "title": "Bangladesh wants 22 times more wind by 2030",
-   "lead": "The first wind farm at sea is still waiting for its studies.",
-   "body": "<ul><li><strong>1,370 MW</strong> of wind is the target for 2030 (<a href=\"https://www.mdpi.com/2071-1050/18/19/9938\">study</a>). Today there are 62 MW.</li><li><strong>500 MW</strong> at sea near Cox's Bazar was agreed in principle in 2023. It still needs wind and seabed studies (<a href=\"https://theclimatewatch.com/bangladeshs-wind-power-push-stalls-amid-fossil-fuel-dependence-and-grid-failures/\">Climate Watch</a>).</li><li><strong>Since 2024</strong> one large plant shows what our wind really gives.</li></ul>",
+   "title": "Three things changed in 2026",
+   "lead": "Demand broke its record, night power got cheaper, and wind has a new target.",
+   "body": "<ul><li><strong>19,027 MW</strong> was the record demand, on 27 August. That month the country was up to 3,757 MW short (<a href=\"https://ieefa.org/sites/default/files/2026-11/Household%20space%20cooling%20energy%20demand%20in%20Bangladesh.pdf\">IEEFA</a>).</li><li><strong>Tk 10.18 against 14.14:</strong> since June, a charging station pays less outside the evening (<a href=\"https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-bpdb/2026/7/c6120d83-4390-4030-80f6-73f24145015d.pdf\">BERC</a>).</li><li><strong>1,370 MW</strong> of wind is the target for 2030 (<a href=\"https://www.mdpi.com/2071-1050/18/19/9938\">study</a>). Today there are 62 MW.</li></ul>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -56,19 +56,19 @@
   {
    "id": "market",
    "part": "pitch",
-   "title": "The 2030 target means about 22 more such plants",
-   "lead": "Every one of them starts with the same question: where?",
-   "body": "<table><thead><tr><th></th><th>Size</th><th>Site studies at 0.1 % of build cost</th></tr></thead><tbody><tr><td>One plant like Cox's Bazar</td><td>60 MW</td><td>BDT 14 million</td></tr><tr><td>The 2030 wind target</td><td>1,308 MW still to build</td><td>BDT 311 million</td></tr><tr><td>Our Sea Atlas plan</td><td>10,000 MW at sea</td><td>BDT 2.4 billion</td></tr></tbody></table><p>The 0.1 % is our assumption, not a quoted price. Build cost: BDT {{w.plantCapexMillion}} million per MW, as at Cox's Bazar (<a href=\"https://www.tbsnews.net/bangladesh/energy/coxs-bazar-60mw-wind-power-plant-making-use-natures-gift-855416\">TBS</a>). Building at sea costs more.</p>",
-   "visual": null,
+   "title": "What it takes to earn 100 million dollars a year",
+   "lead": "It needs {{g.usd100mMw}} MW of managed use. Bangladesh alone is too small, so we must also work in other countries.",
+   "body": "",
+   "visual": "grid-scale",
    "diagram": "",
    "hidden": false
   },
   {
    "id": "business-model",
    "part": "pitch",
-   "title": "Free to look. Paid when a site gets serious",
-   "lead": "One wrong site costs far more than a study.",
-   "body": "<table><thead><tr><th>Who</th><th>Gets</th><th>Pays</th></tr></thead><tbody><tr><td>Students, planners</td><td>Map, search and estimates</td><td>Nothing</td></tr><tr><td>Wind developers, banks</td><td>A site study with sources and money cases</td><td>About BDT 14 million for 60 MW</td></tr><tr><td>Agencies</td><td>Their own data and private setup</td><td>A yearly fee</td></tr></tbody></table><p>Prices are our assumptions. The energy missing at Cox's Bazar is worth about BDT {{w.gapMillion}} million a year at its sale price.</p>",
+   "title": "Moving electricity use pays back in {{g.movePayback}} years",
+   "lead": "A utility would pay us BDT {{g.fee}} per kW a year. That is about {{g.feeShare}} % of what moving use is worth to the country.",
+   "body": "<table><thead><tr><th>For the country</th><th>Cost to build</th><th>Worth a year</th><th>Pays back in</th></tr></thead><tbody><tr><td>Move {{g.enabledMw}} MW of use</td><td>BDT {{g.moveSetupBillion}} billion</td><td>BDT {{g.moveValueBillion}} billion</td><td>{{g.movePayback}} years</td></tr><tr><td>Build {{g.windMw}} MW of wind at sea</td><td>BDT {{g.windBuildBillion}} billion</td><td>BDT {{g.windValueBillion}} billion</td><td>{{g.windPayback}} years</td></tr><tr><td>Both together</td><td>BDT {{g.bothCostBillion}} billion</td><td>BDT {{g.bothValueBillion}} billion</td><td>{{g.bothPayback}} years</td></tr></tbody></table><p>Set-up cost from 56 US systems (<a href=\"https://www.osti.gov/servlets/purl/1373278\">LBNL</a>), wind cost from <a href=\"https://www.irena.org/-/media/Files/IRENA/Agency/Publication/2025/Jul/IRENA_TEC_RPGC_in_2024_Summary_2025.pdf\">IRENA</a>, running costs taken off. The fee is our assumption. We cover our own costs from {{g.breakEven}} MW.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -76,9 +76,9 @@
   {
    "id": "competition",
    "part": "pitch",
-   "title": "Good wind tools exist. None starts from our sea",
-   "lead": "They give wind. A decision here also needs depth, borders, cyclones and taka.",
-   "body": "<table><thead><tr><th></th><th>Good at</th><th>Rules out places in our sea</th><th>Cost in taka</th></tr></thead><tbody><tr><td><a href=\"https://wasp.dtu.dk/\">WAsP</a></td><td>Expert wind studies, used by over 1,000 organisations</td><td>Not found</td><td>Not found</td></tr><tr><td><a href=\"https://vortexfdc.com/\">Vortex</a></td><td>Selling detailed wind data</td><td>Not found</td><td>Not found</td></tr><tr><td><a href=\"https://globalwindatlas.info/\">Global Wind Atlas</a></td><td>Free world wind map</td><td>Not found</td><td>Not found</td></tr><tr><td><strong>AEOLUS</strong></td><td>Choosing where to study first</td><td>Yes, {{w.cells}} places</td><td>Yes</td></tr></tbody></table><p>From their public pages in December 2026, not a full review. WAsP is better than us for the final study.</p>",
+   "title": "Others sell one half. We found nobody joining both here",
+   "lead": "Wind tools stop at the site. Demand tools start after the wind is built.",
+   "body": "<table><thead><tr><th></th><th>Finds wind sites</th><th>Plans use that can wait</th><th>Tested on Bangladesh's grid</th></tr></thead><tbody><tr><td>Today's notice: avoid the evening</td><td>No</td><td>The same rule every day</td><td>By us: {{g.ruleWorse}} days with a worse peak</td></tr><tr><td><a href=\"https://wasp.dtu.dk/\">WAsP</a>, <a href=\"https://vortexfdc.com/\">Vortex</a></td><td>Yes, in more depth than we do</td><td>No</td><td>Not found</td></tr><tr><td><a href=\"https://uplight.com/press/tata-power-and-autogrid-expand-ai-enabled-smart-energy-management-in-mumbai-supporting-indias-net-zero-goals/\">AutoGrid</a>, <a href=\"https://www.enelx.com/ie/en/resources/blog/celebrating-10-gw-of-flexibility\">Enel X</a></td><td>No</td><td>Yes, with years of real use</td><td>Not found</td></tr><tr><td><strong>AEOLUS</strong></td><td>Yes, {{w.cells}} places at sea</td><td>A new plan each day</td><td>Yes: {{g.bothWorse}} days with a worse peak</td></tr></tbody></table><p>From their public pages in December 2026, not a full review.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -86,19 +86,19 @@
   {
    "id": "advantage",
    "part": "pitch",
-   "title": "Our AI cuts the energy error by {{w.errorCutPct}} %",
-   "lead": "It learned from {{w.farms}} real US wind farms what the physics formula misses.",
+   "title": "Nine ways to break our plan. All nine were stopped",
+   "lead": "AEOLUS only advises. It has no switch, and the control room can stop it at any time.",
    "body": "",
-   "visual": "wind-error",
+   "visual": "grid-drills",
    "diagram": "",
    "hidden": false
   },
   {
    "id": "go-to-market",
    "part": "pitch",
-   "title": "Give it to planners, then study real sites",
-   "lead": "Each measured site can make the next estimate better.",
-   "body": "<ol><li><strong>First 3 months: free.</strong> Universities and energy planners use it and tell us what is wrong.</li><li><strong>Months 3 to 12: one paid study.</strong> A developer brings a real place on the coast.</li><li><strong>Year 2: measured wind.</strong> A partner with a wind mast lets us train on Bangladesh, not the US.</li></ol><p>Nobody has signed yet. We are looking for the first partner.</p>",
+   "title": "First we only watch. Then we move 10 MW",
+   "lead": "We ask a utility for data before we ask for trust.",
+   "body": "<ol><li><strong>Month 1, watch only.</strong> We send plans, nobody acts, and we compare them with the meters.</li><li><strong>Months 2 to 6, 10 MW.</strong> Charging stations and factories, which already pay more in the evening.</li><li><strong>Year 1, 100 MW,</strong> with pumps, and one paid wind site study.</li></ol><p>Nobody has signed yet. In February 2026 the Asian Development Bank approved 1 million dollars for AI in power distribution with <a href=\"https://www.gtai.de/de/trade/bangladesch/entwicklungsprojekte/nachhaltige-stromversorgung-durch-ki-technische-hilfe-1975340\">Northern Electricity Supply</a>. We would ask there first.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -117,8 +117,8 @@
    "id": "vision",
    "part": "pitch",
    "title": "10 GW at sea could give {{w.tenGwPct}} % of our electricity",
-   "lead": "The Sea Atlas already has an order to build it, farm by farm.",
-   "body": "<p>Compared with the 95,996 GWh Bangladesh had in 2023-24.</p>",
+   "lead": "The Sea Atlas has an order to build it, farm by farm. Use that can wait covers part of the calm months.",
+   "body": "<p>Compared with the 95,996 GWh Bangladesh had in 2023-24, before losses.</p>",
    "visual": "wind-build",
    "diagram": "",
    "hidden": false
@@ -127,8 +127,8 @@
    "id": "overview",
    "part": "product",
    "title": "Product overview",
-   "lead": "AEOLUS is an AI tool that finds and judges wind farm sites in Bangladesh and the Bay of Bengal.",
-   "body": "<h3>The problem</h3><p>A wind project needs at least a year of measuring, and at sea this costs about 7 million pounds for a 1 GW farm (<a href=\"https://guidetoanoffshorewindfarm.com/guide/p-development-and-project-management/p-3-resource-and-metocean-assessment/\">guide to an offshore wind farm</a>). Nobody can measure everywhere, so the first choice of place matters most. In Bangladesh the data for that choice is spread over wind archives, sea charts, storm records and spreadsheets.</p><h3>What AEOLUS does</h3><ul><li><strong>Finds places:</strong> searches {{w.cells}} squares of sea, each about 5 km wide, and explains each choice.</li><li><strong>Estimates energy:</strong> a careful physics number, always shown beside an AI range.</li><li><strong>Designs the farm:</strong> places turbines on a map and in 3D.</li><li><strong>Shows the money:</strong> cost per unit, profit and return in taka, with every assumption open to change.</li><li><strong>Explains it:</strong> AI agents answer in plain English or Bangla and can work the dashboard for you.</li></ul><h3>Who it is for</h3><table><thead><tr><th>User</th><th>Question</th><th>Answer they get</th></tr></thead><tbody><tr><td>Energy planners</td><td>Where should wind power go first?</td><td>A build order for the whole sea</td></tr><tr><td>Wind developers</td><td>Which three places deserve a mast?</td><td>A ranked list with reasons</td></tr><tr><td>Banks and investors</td><td>What if costs rise?</td><td>Nine money cases for each site</td></tr><tr><td>Students and researchers</td><td>How is this calculated?</td><td>Open methods, data sources and an API</td></tr></tbody></table><h3>What it is not</h3><p>AEOLUS is for the first choice of sites. It does not replace wind measurement, a seabed survey or an engineer's design.</p>",
+   "lead": "AEOLUS helps Bangladesh choose places for wind power, and use that power when the country needs it.",
+   "body": "<h3>The problem</h3><p>Two decisions are made with too little information. Where should a wind farm stand? And on a short evening, which use could wait? The first is spread over wind archives, sea charts and spreadsheets. The second is a fixed notice that is the same every day.</p><h3>What AEOLUS does</h3><ul><li><strong>Finds places:</strong> searches {{w.cells}} squares of sea, each about 5 km wide, and explains each choice.</li><li><strong>Designs and prices the farm:</strong> turbines in 2D and 3D, energy with a range, cost in taka.</li><li><strong>Forecasts tomorrow:</strong> the country's demand and the wind, hour by hour.</li><li><strong>Plans use that can wait:</strong> pumps, rickshaw batteries, cooling and some factory work, inside the limits of the grid.</li><li><strong>Counts the result:</strong> power cuts, peak, fuel, money and CO₂.</li><li><strong>Explains it:</strong> AI agents answer in plain English or Bangla.</li></ul><h3>Who it is for</h3><table><thead><tr><th>User</th><th>Question</th><th>Answer they get</th></tr></thead><tbody><tr><td>Grid and utility planners</td><td>How do we get through tomorrow evening?</td><td>A checked plan for each hour</td></tr><tr><td>Energy planners</td><td>Where should wind power go first?</td><td>A build order for the whole sea</td></tr><tr><td>Wind developers</td><td>Which three places deserve a wind mast?</td><td>A ranked list with reasons</td></tr><tr><td>Factories, charging stations, pump owners</td><td>When is power cheaper?</td><td>The hours to use, and the saving</td></tr><tr><td>Banks and investors</td><td>What if costs rise?</td><td>Nine money cases for each site</td></tr><tr><td>Students and researchers</td><td>How is this calculated?</td><td>Open methods, data sources and an API</td></tr></tbody></table><h3>What it is not</h3><p>It does not replace wind measurement, a seabed survey or an engineer's design. It never switches equipment on or off.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -139,6 +139,36 @@
    "title": "How people use it",
    "lead": "From an empty map to a report in about five minutes.",
    "body": "<ol><li><strong>Look.</strong> Open the Sea Atlas and see which parts of the sea can be built on.</li><li><strong>Ask.</strong> Type \"best place for 60 MW near the coast\". The AI searches and shows places on the map.</li><li><strong>Create.</strong> Pick one. AEOLUS places the turbines.</li><li><strong>Check.</strong> Read the wind by month, the yearly energy and its range.</li><li><strong>Test the money.</strong> Move build cost, sale price and interest.</li><li><strong>Compare.</strong> Try other turbines or a second site, without losing the first.</li><li><strong>Share.</strong> Save the report as a PDF.</li></ol><p>The map and the examples are open to all. Saving your own sites needs a free account.</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "day-workflow",
+   "part": "product",
+   "title": "One day, step by step",
+   "lead": "The same four steps every day. Each has one user and one check.",
+   "body": "<table><thead><tr><th>Step</th><th>Who uses it</th><th>What goes in</th><th>What comes out</th><th>What is checked</th></tr></thead><tbody><tr><td>1. Usage</td><td>Grid planner</td><td>Hourly log of the grid operator</td><td>Demand, oil power and power cuts by hour</td><td>Rows that do not add up are dropped</td></tr><tr><td>2. Forecast</td><td>Grid planner</td><td>7 days of use, weather and wind forecasts</td><td>24 hours with a usual error</td><td>Yesterday's data is compared with what was expected</td></tr><tr><td>3. Control</td><td>Control room</td><td>Groups that can wait, closed hours, the most load to add</td><td>New hours for each group</td><td>Up to 7 grid rules, by separate code</td></tr><tr><td>4. Savings</td><td>Utility finance team</td><td>What the power plants really did</td><td>Power cuts, peak, fuel, money, CO₂</td><td>Scored the next day, not on the forecast</td></tr></tbody></table><p>Before the first day comes the choice of site: the demo puts new wind farms on the best places of the Sea Atlas.</p>",
+   "visual": null,
+   "diagram": "flowchart TB\n  W[\"Wind farms: best places at sea\"] --> F\n  U[\"Usage: hourly grid log\"] --> F[\"Forecast: demand and wind\"]\n  F --> T{\"Can we trust the data?\"}\n  T -- no --> P[\"Wait for a person\"]\n  T -- yes --> C[\"Control: move use that can wait\"]\n  C --> K{\"Grid rules\"}\n  K -- broken --> X[\"Smaller plan, or no plan\"]\n  K -- kept --> D[\"A person decides\"]\n  D --> S[\"Savings: scored on real output\"]\n  S -. \"next day\" .-> U",
+   "hidden": false
+  },
+  {
+   "id": "grid-planner",
+   "part": "product",
+   "title": "Use that can wait",
+   "lead": "Four groups of users can choose their hour. Homes, hospitals and drinking water for homes are not in the plan.",
+   "body": "<table><thead><tr><th>Group</th><th>Size we start with</th><th>Hours it may use</th><th>Where the size comes from</th></tr></thead><tbody><tr><td>Irrigation pumps, January to May</td><td>500 MW</td><td>11 pm to 5 pm</td><td>A quarter of what an official says could leave the evening (<a href=\"https://www.bssnews.net/news/351750\">BSS</a>)</td></tr><tr><td>Rickshaw charging</td><td>250 MW</td><td>11 pm to 9 am</td><td>A quarter of about 1,000 MW (<a href=\"https://www.dhakatribune.com/bangladesh/401230/millions-of-battery-vehicles-fuel-power-theft\">Dhaka Tribune</a>)</td></tr><tr><td>Cooling in large buildings, April to October</td><td>150 MW</td><td>1 pm to 11 pm</td><td>3 % of the lowest estimate for cooling (<a href=\"https://www.tbsnews.net/bangladesh/energy/energy-adviser-warns-load-shedding-areas-excessive-ac-use-1077446\">TBS</a>)</td></tr><tr><td>Factories, water pumps, cold stores</td><td>150 MW</td><td>11 pm to 5 pm</td><td>Below what is already moved by staggered holidays (BPDB report 2024-25)</td></tr></tbody></table><ul><li>Each group still gets all its energy for the day.</li><li>A group whose free hours are too few keeps its usual hours.</li><li>The message to users is ready in Bangla and English. AEOLUS shows it but does not send it.</li></ul><h3>What a user saves</h3><p>Factories and charging stations already pay more in the evening. Small pump owners pay one flat price, so they gain nothing until that changes.</p>",
+   "visual": "grid-bill",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "control-room",
+   "part": "product",
+   "title": "The control room is in charge",
+   "lead": "People can change, shrink or stop every plan.",
+   "body": "<table><thead><tr><th>A person can</th><th>What happens</th></tr></thead><tbody><tr><td>Press stop</td><td>Nothing moves. The usual day stays.</td></tr><tr><td>Close an hour</td><td>No use may be added in that hour</td></tr><tr><td>Lower the limit</td><td>Less load is added in any one hour</td></tr><tr><td>Leave out a group</td><td>That group keeps its usual hours</td></tr><tr><td>Check held data</td><td>A plan built on strange data is marked, and waits</td></tr></tbody></table><p>These limits can only make a plan smaller. The plan is calculated again and checked again after each change. Try it in step 3 of the live demo.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -160,6 +190,16 @@
    "lead": "{{w.open}} of {{w.cells}} squares can be built on. That is {{w.openPct}} % of our sea.",
    "body": "<h3>Why a place is ruled out</h3><ul><li>Deeper than 50 m ({{w.deep}} squares), or shallower than 5 m</li><li>Closer than 5 km to the coast</li><li>Within 10 km of the Indian or Myanmar sea border</li><li>Next to the Sundarbans World Heritage forest</li></ul><h3>What the atlas shows</h3><table><thead><tr><th>Map</th><th>Question it answers</th></tr></thead><tbody><tr><td>Build order</td><td>Which 100 MW farm first, second, up to 10 GW?</td></tr><tr><td>Kinds of sea</td><td>Which places behave alike? AI grouped them into six kinds.</td></tr><tr><td>Wind calendar</td><td>In which month does each place blow?</td></tr><tr><td>Wind partners</td><td>When one farm is calm, which other place still turns?</td></tr><tr><td>Limits</td><td>What rules out each square?</td></tr></tbody></table><p>The build order prefers strong wind, takes points off for distance and storms, and likes places that blow when the farms before them are calm. It is an idea to study, not an official plan.</p>",
    "visual": "wind-zones",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "site-finder",
+   "part": "product",
+   "title": "Look for one wind site",
+   "lead": "Choose a plant size. AEOLUS searches the Bay of Bengal while you watch.",
+   "body": "",
+   "visual": "wind-demo",
    "diagram": "",
    "hidden": false
   },
@@ -218,17 +258,7 @@
    "part": "product",
    "title": "Product roadmap",
    "lead": "",
-   "body": "<table><thead><tr><th>When</th><th>Goal</th><th>How we will know it worked</th></tr></thead><tbody><tr><td>Next 3 months</td><td>Planners and universities test it</td><td>10 outside people finish a site study alone</td></tr><tr><td>3 to 12 months</td><td>One real site study on the coast</td><td>Our estimate compared with a wind mast</td></tr><tr><td>Year 2</td><td>AI trained on Bangladesh wind farms</td><td>Smaller error at Cox's Bazar without having seen it</td></tr><tr><td>Later</td><td>Cable, seabed and turbine-loss models</td><td>Cost per unit checked by a builder</td></tr></tbody></table>",
-   "visual": null,
-   "diagram": "",
-   "hidden": false
-  },
-  {
-   "id": "grid-planner",
-   "part": "product",
-   "title": "Side tool: grid planner",
-   "lead": "Wind power comes and goes, so we also built a small tool that plans when flexible electricity use could move.",
-   "body": "<p>It is separate from the wind work and has its own page: <a href=\"/grid/\">open the grid planner</a>.</p>",
+   "body": "<table><thead><tr><th>When</th><th>Goal</th><th>How we will know it worked</th></tr></thead><tbody><tr><td>Next 3 months</td><td>One utility watches our plans for a month</td><td>Our forecast error on their own area</td></tr><tr><td>3 to 6 months</td><td>10 MW pilot</td><td>Metered kW moved, against users who did not take part</td></tr><tr><td>6 to 12 months</td><td>100 MW, and one real wind site study</td><td>Power cuts avoided at the meter; our estimate against a wind mast</td></tr><tr><td>Year 2</td><td>AI trained on Bangladesh wind farms; plans per substation</td><td>Smaller error at Cox's Bazar without having seen it</td></tr><tr><td>Later</td><td>Cable, seabed and turbine-loss models; certified connection to utility systems</td><td>Checked by a builder and by a test lab</td></tr></tbody></table>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -247,7 +277,7 @@
    "id": "data-flow",
    "part": "technical",
    "title": "Data flow",
-   "lead": "From 19 years of wind to one decision.",
+   "lead": "From 19 years of wind to one site. The daily flow is shown under \"One day, step by step\".",
    "body": "",
    "visual": null,
    "diagram": "flowchart TB\n  E[\"ERA5 wind, every hour, 2000 to 2018\"] --> C[\"Sea grid: 3,615 squares of 5 km\"]\n  B[\"Sea depth, coast, borders, cyclones\"] --> C\n  C --> Q{\"Can turbines stand here?\"}\n  Q -- no --> X[\"Ruled out, with the reason\"]\n  Q -- yes --> Y[\"Physics: careful yearly energy\"]\n  Y --> I[\"AI correction: upper estimate and range\"]\n  Y --> N[\"Money: cost per unit, NPV, IRR\"]\n  I --> N\n  N --> H[\"A person decides: measure here or not\"]",
@@ -299,6 +329,36 @@
    "title": "AI correction: the upper number",
    "lead": "Physics from weather archives is often too low in weak wind. The AI learned by how much.",
    "body": "<table><thead><tr><th></th><th>Average miss</th></tr></thead><tbody><tr><td>Physics alone</td><td>{{w.errorPhysics}} points</td></tr><tr><td>With the AI correction</td><td>{{w.errorAi}} points</td></tr></tbody></table><pre>AI capacity factor = physics capacity factor x exp(2.781 - 0.393 x wind speed)</pre><ul><li>Trained on {{w.farms}} US wind farms with measured output.</li><li>Tested by leaving out one farm at a time, so no farm helped to judge itself.</li><li>Shown with its usual error on both sides, never as one exact number.</li><li>Valid from 4.1 to 7.3 m/s. Outside this the app shows a warning.</li></ul><h3>Why such a small model?</h3><p>30 farms are too few for a large one. A small model with a known error is easier to trust and to check.</p><h3>The honest limit</h3><p>It learned from US farms on land. Bangladesh's sea may differ. That is why the physics number always stays beside it.</p>",
+   "visual": "wind-error",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "demand-forecast",
+   "part": "technical",
+   "title": "Forecast of tomorrow's demand",
+   "lead": "The AI learned from 618 days up to December 2025. 2026 was kept apart for the test.",
+   "body": "<table><thead><tr><th>Method</th><th>Average miss in 2026</th></tr></thead><tbody><tr><td>AEOLUS</td><td>{{g.forecastMiss}} %</td></tr><tr><td>Same as yesterday</td><td>{{g.yesterdayMiss}} %</td></tr><tr><td>Same as last week</td><td>10.4 %</td></tr></tbody></table><ul><li>A linear model and six small neural networks, averaged.</li><li>Inputs: seven days of demand, the temperature forecast for four cities, the date, and Eid.</li><li>Wind for the new farms comes from the weather forecast of the day before. It missed by {{g.windMiss}} points of full power on average.</li></ul><h3>Known weak points</h3><ul><li>The \"usual error\" band should hold 80 % of hours. In 2026 it held 70 %, so it is too narrow.</li><li>It knows Eid, but no strikes, other holidays or fuel trouble.</li></ul>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "planner",
+   "part": "technical",
+   "title": "How a plan is made and checked",
+   "lead": "The goal: keep the load on power plants as even as possible, without breaking a rule.",
+   "body": "<p>Each group is filled into the lowest hours it may use, like water finding its level. This repeats until nothing changes. The sum has one best answer, and a test checks that no small change makes the plan better.</p><h3>Rules, checked by separate code</h3><ol><li>Every group gets its full energy for the day.</li><li>No group runs outside its hours or above its power limit.</li><li>No new, higher peak.</li><li>No hourly change steeper than the grid already has that day.</li><li>At most 900 MW added in one hour.</li><li>If all new wind farms stop at once, still no higher peak.</li><li>Nothing added in an hour the control room has closed.</li></ol><p>If the full plan breaks a grid rule, it is made smaller until it fits. That happened on {{g.smaller}} of {{g.days}} days. All {{g.days}} final plans passed every rule.</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "measuring",
+   "part": "technical",
+   "title": "How savings would be measured",
+   "lead": "A simulation is not a measurement. This is how a pilot would measure.",
+   "body": "<ol><li><strong>Before:</strong> collect at least four weeks of meter data from each site.</li><li><strong>Baseline:</strong> forecast what each site would use without a plan, and publish the error first.</li><li><strong>Compare:</strong> pick by lot who gets the plan and who does not, on the same days.</li><li><strong>Count:</strong> kW moved = baseline minus meter, corrected by the group without a plan.</li><li><strong>Check for a rebound:</strong> count the whole day, not only the evening.</li><li><strong>Report:</strong> give the range, the days that failed, and the raw data to an outside checker.</li></ol><p>The idea follows IPMVP, a common rule book for measuring energy savings. Nobody has audited us against it. The utility would pay only for kW that show at the meter.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -364,11 +424,21 @@
    "hidden": false
   },
   {
+   "id": "integrations",
+   "part": "technical",
+   "title": "Connect it to other systems",
+   "lead": "A plan can leave AEOLUS in a form that other software reads.",
+   "body": "<table><thead><tr><th>Way</th><th>For</th><th>Status</th></tr></thead><tbody><tr><td>Table (CSV)</td><td>A spreadsheet or a planner's own tool</td><td>Works</td></tr><tr><td>Event in the shape of OpenADR 3</td><td>Software that utilities use to ask for less or more load</td><td>Works as a file. Not tested with a utility's server, not certified.</td></tr><tr><td>API</td><td>Any system</td><td>Works, listed below</td></tr><tr><td>MCP tools</td><td>AI assistants such as Claude</td><td>Works</td></tr><tr><td>Meters and SCADA</td><td>Measured results, live grid data</td><td>Not built. Needs a utility.</td></tr></tbody></table><p>Each plan has an ID and a signature. The receiving side can ask AEOLUS whether a plan is real and unchanged.</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
    "id": "api",
    "part": "technical",
    "title": "API documentation",
    "lead": "{{live.endpoints}} endpoints, read from the running server.",
-   "body": "<h3>Try one without an account</h3><pre>POST /api/v1/site-design/try\n{\"targetMw\": 60, \"priority\": \"near_shore\"}</pre><p>It returns the three best places with wind by month, energy, depth, storms and cost. It saves nothing. The site finder on this page uses it.</p><h3>Main groups</h3><table><thead><tr><th>Group</th><th>What it does</th></tr></thead><tbody><tr><td><code>/auth</code></td><td>Account, sign-in, tokens</td></tr><tr><td><code>/sites</code></td><td>Sites, layout, wind, yield, forecast, money, insight</td></tr><tr><td><code>/site-design</code></td><td>Search, atlas, heat map, checks, copies, merges</td></tr><tr><td><code>/chat</code>, <code>/advisor</code></td><td>AI agents and the advisor</td></tr><tr><td><code>/wind-map</code></td><td>Global Wind Atlas picture</td></tr><tr><td><code>/analytics</code></td><td>Data lake</td></tr><tr><td><code>/demand</code></td><td>Side tool: grid planner</td></tr></tbody></table><h3>Sign-in and errors</h3><p>Endpoints with a lock need <code>Authorization: Bearer &lt;token&gt;</code> from <code>POST /api/v1/auth/login</code>. Errors always look like <code>{\"error\": {\"code\", \"message\", \"details\"}}</code>.</p><table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><td><code>TOKEN_EXPIRED</code></td><td>Sign in again or refresh</td></tr><tr><td><code>SITE_NOT_FOUND</code></td><td>No such site, or it is not yours</td></tr><tr><td><code>TURBINE_CLASS_NOT_FOUND</code></td><td>Unknown turbine class</td></tr><tr><td><code>FORECAST_UNAVAILABLE</code></td><td>The weather service did not answer</td></tr><tr><td><code>PROPOSAL_EXPIRED</code></td><td>Ask the AI to propose it again</td></tr></tbody></table>",
+   "body": "<h3>Try one without an account</h3><pre>POST /api/v1/site-design/try\n{\"targetMw\": 60, \"priority\": \"near_shore\"}</pre><p>It returns the three best places with wind by month, energy, depth, storms and cost. It saves nothing. The site finder on this page uses it. The next one makes a plan for one day:</p><pre>POST /api/v1/demand/plan\n{\"day\": \"2026-09-23\", \"windMw\": 1000, \"blockedHours\": [23], \"maxAddedMw\": 600}</pre><p>The same question always gives the same <code>planId</code>.</p><h3>Main groups</h3><table><thead><tr><th>Group</th><th>What it does</th></tr></thead><tbody><tr><td><code>/auth</code></td><td>Account, sign-in, tokens</td></tr><tr><td><code>/sites</code></td><td>Sites, layout, wind, yield, forecast, money, insight</td></tr><tr><td><code>/site-design</code></td><td>Search, atlas, heat map, checks, copies, merges</td></tr><tr><td><code>/chat</code>, <code>/advisor</code></td><td>AI agents and the advisor</td></tr><tr><td><code>/wind-map</code></td><td>Global Wind Atlas picture</td></tr><tr><td><code>/analytics</code></td><td>Data lake</td></tr><tr><td><code>/demand</code></td><td>Forecast, plan, year test, safety drills, export</td></tr></tbody></table><h3>Sign-in and errors</h3><p>Endpoints with a lock need <code>Authorization: Bearer &lt;token&gt;</code> from <code>POST /api/v1/auth/login</code>. Errors always look like <code>{\"error\": {\"code\", \"message\", \"details\"}}</code>.</p><table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><td><code>TOKEN_EXPIRED</code></td><td>Sign in again or refresh</td></tr><tr><td><code>SITE_NOT_FOUND</code></td><td>No such site, or it is not yours</td></tr><tr><td><code>TURBINE_CLASS_NOT_FOUND</code></td><td>Unknown turbine class</td></tr><tr><td><code>FORECAST_UNAVAILABLE</code></td><td>The weather service did not answer</td></tr><tr><td><code>PROPOSAL_EXPIRED</code></td><td>Ask the AI to propose it again</td></tr></tbody></table>",
    "visual": "api",
    "diagram": "",
    "hidden": false
@@ -376,9 +446,9 @@
   {
    "id": "performance",
    "part": "technical",
-   "title": "Performance and scalability",
+   "title": "Performance and running cost",
    "lead": "Heavy sums are done once and saved.",
-   "body": "<ul><li>19 years of hourly wind became one small file. A search of all {{w.cells}} squares takes well under a second.</li><li>The Sea Atlas is calculated once, so it opens at once.</li><li>Forecasts and maps are cached in Redis.</li><li>The API keeps no session, so more copies can run side by side. Rate limits are counted per server today.</li><li>On the free hosting plan the first visit after a quiet time can take up to a minute.</li></ul><p>We have not run a large load test.</p>",
+   "body": "<table><thead><tr><th>Work</th><th>Time or cost</th></tr></thead><tbody><tr><td>One checked plan</td><td>About 0.03 seconds on one processor core</td></tr><tr><td>The whole test year</td><td>About 10 seconds</td></tr><tr><td>Search of all {{w.cells}} sea squares</td><td>Well under a second</td></tr><tr><td>Energy for one plan</td><td>About 3 joules, if a core draws 100 W (our assumption)</td></tr><tr><td>Language models</td><td>Used only for chat and written text, never for a plan</td></tr></tbody></table><ul><li>Live grid data is read at most once an hour and shared, however many people visit.</li><li>The API keeps no session, so more copies can run side by side. Rate limits are counted per server today.</li><li>If the live log or the wind forecast is missing, AEOLUS says so and makes no plan.</li><li>On the free hosting plan the first visit after a quiet time can take up to a minute.</li></ul><p>We have not run a large load test.</p>",
    "visual": "health",
    "diagram": "",
    "hidden": false
@@ -386,9 +456,9 @@
   {
    "id": "security",
    "part": "technical",
-   "title": "Security",
-   "lead": "",
-   "body": "<ul><li>Passwords are scrambled with Argon2. Access tokens last 30 minutes. If an old refresh token is used again, the whole session is closed.</li><li>Each user sees only their own sites.</li><li>Only an admin can edit this page. While it is closed, the server sends no content.</li><li>Input is checked, and sign-in, AI chat and the site finder are rate-limited.</li><li>Secret keys stay on the server and never reach the browser.</li><li>Database tools for AI assistants only read.</li></ul><h3>Not done yet</h3><p>No outside security test and no certificate such as ISO 27001.</p>",
+   "title": "Security and safety of the grid",
+   "lead": "AEOLUS has no connection to any switch, meter or power plant.",
+   "body": "<table><thead><tr><th>What could go wrong</th><th>What stops it</th><th>Tested</th></tr></thead><tbody><tr><td>False or broken meter data</td><td>Yesterday is compared with what was expected. Strange data waits for a person.</td><td>One hour wrong by 30 %: {{g.caught30}} % noticed. By 20 %: {{g.caught20}} %. By 15 %: only {{g.caught15}} %.</td></tr><tr><td>A plan is changed on the way</td><td>Each plan is signed; any change breaks the signature</td><td>Yes, live drill</td></tr><tr><td>A bad plan</td><td>Seven rules, checked by separate code</td><td>Yes, live drills and automatic tests</td></tr><tr><td>The wind farms fail</td><td>The plan must hold without them</td><td>Yes, on all {{g.days}} days</td></tr><tr><td>Someone steals a password</td><td>Passwords scrambled with Argon2, access for 30 minutes, reused tokens close the session</td><td>Automatic tests</td></tr><tr><td>Orders hidden in a document fool the AI</td><td>The AI has no tool to control equipment and cannot delete</td><td>Automatic tests</td></tr><tr><td>Too many requests</td><td>Limits per visitor</td><td>Automatic tests</td></tr></tbody></table><ul><li>Real data also looks strange sometimes: {{g.held}} of {{g.days}} days would have waited for a person.</li><li>Each user sees only their own sites. Grid data is national and holds nothing about a person or a home.</li><li>Secret keys stay on the server. Database tools for AI assistants only read.</li></ul><h3>Not done yet</h3><p>No outside security test and no certificate such as ISO 27001 or IEC 62443. A utility should ask for both before any automatic control.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -407,8 +477,8 @@
    "id": "testing",
    "part": "technical",
    "title": "Testing",
-   "lead": "Over 980 automatic tests on the server and over 130 on the pages.",
-   "body": "<table><thead><tr><th>Area</th><th>What is checked</th></tr></thead><tbody><tr><td>Physics</td><td>Energy against known results, zero wind, wind above the limit</td></tr><tr><td>AI correction</td><td>Range, warnings outside the known wind speeds</td></tr><tr><td>Sites and search</td><td>Borders, depth, coast, and that one user cannot see another's sites</td></tr><tr><td>Money</td><td>Cost, value and return, no profit at all, no return possible</td></tr><tr><td>AI agents</td><td>Right agent, wrong tool calls, busy models, orders hidden in data</td></tr><tr><td>This page</td><td>Closed page leaks nothing; edited text is cleaned</td></tr></tbody></table><pre>docker compose exec api python -m pytest -q\ncd frontend && npm test</pre><p>The AI team was also checked with real Groq models: create a 60 MW site, plan for a budget, rank sites, read documents, answer in Bangla.</p>",
+   "lead": "Over 1,000 automatic tests on the server and over 130 on the pages.",
+   "body": "<table><thead><tr><th>Area</th><th>What is checked</th></tr></thead><tbody><tr><td>Physics</td><td>Energy against known results, zero wind, wind above the limit</td></tr><tr><td>AI correction</td><td>Range, warnings outside the known wind speeds</td></tr><tr><td>Sites and search</td><td>Borders, depth, coast, and that one user cannot see another's sites</td></tr><tr><td>Demand plans</td><td>Every plan of the year against every rule, false data, stop button, signatures; the year test is run again and must match</td></tr><tr><td>Money</td><td>Cost, value and return, no profit at all, no return possible</td></tr><tr><td>AI agents</td><td>Right agent, wrong tool calls, busy models, orders hidden in data</td></tr><tr><td>This page</td><td>Closed page leaks nothing; edited text is cleaned</td></tr></tbody></table><pre>docker compose exec api python -m pytest -q\ncd frontend && npm test</pre><p>The AI team was also checked with real Groq models: create a 60 MW site, plan for a budget, rank sites, read documents, answer in Bangla.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -428,7 +498,7 @@
    "part": "technical",
    "title": "Analytics",
    "lead": "What we count now, and what a first partner must count.",
-   "body": "<table><thead><tr><th>Measure</th><th>Now</th></tr></thead><tbody><tr><td>Accounts, saved sites, turbines</td><td>{{live.users}}, {{live.sites}}, {{live.turbines}}</td></tr><tr><td>Average energy miss on {{w.farms}} US farms</td><td>{{w.errorAi}} points</td></tr><tr><td>Miss at Cox's Bazar</td><td>{{w.oursOffPoints}} points</td></tr><tr><td>Real site studies finished</td><td>None yet</td></tr><tr><td>Estimates checked against a mast</td><td>None yet</td></tr></tbody></table>",
+   "body": "<table><thead><tr><th>Measure</th><th>Now</th></tr></thead><tbody><tr><td>Power cuts avoided</td><td>{{g.bothGwh}} GWh, simulated on 2026</td></tr><tr><td>Lower peak for power plants</td><td>{{g.bothPeak}} MW, simulated</td></tr><tr><td>Demand forecast miss</td><td>{{g.forecastMiss}} %</td></tr><tr><td>Wind energy miss on {{w.farms}} US farms</td><td>{{w.errorAi}} points</td></tr><tr><td>Miss at Cox's Bazar</td><td>{{w.oursOffPoints}} points</td></tr><tr><td>Accounts, saved sites, turbines</td><td>{{live.users}}, {{live.sites}}, {{live.turbines}}</td></tr><tr><td>kW moved at a meter</td><td>None yet: needs a pilot</td></tr><tr><td>Estimates checked against a wind mast</td><td>None yet</td></tr></tbody></table>",
    "visual": "views",
    "diagram": "",
    "hidden": false
@@ -448,7 +518,7 @@
    "part": "technical",
    "title": "Words we use",
    "lead": "",
-   "body": "<table><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody><tr><td>MW</td><td>Power: the size of a plant</td></tr><tr><td>GWh</td><td>Energy: what it makes. 1 GWh is one million units (kWh)</td></tr><tr><td>Unit</td><td>1 kWh, as on an electricity bill</td></tr><tr><td>Capacity factor</td><td>Share of full power, averaged over a year</td></tr><tr><td>Point</td><td>A difference between two percentages: from 16 % to 21 % is 5 points</td></tr><tr><td>Physics estimate</td><td>The careful number, from wind and turbine alone</td></tr><tr><td>AI estimate</td><td>The upper number, corrected with what real farms made</td></tr><tr><td>LCOE</td><td>What one unit costs over the life of the plant</td></tr><tr><td>NPV</td><td>What the project is worth in today's money</td></tr><tr><td>IRR</td><td>Yearly return on the money put in</td></tr><tr><td>ERA5</td><td>A worldwide archive of past weather</td></tr><tr><td>MCP</td><td>A standard way for AI assistants to use tools</td></tr></tbody></table>",
+   "body": "<table><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody><tr><td>MW</td><td>Power: the size of a plant</td></tr><tr><td>GWh</td><td>Energy: what it makes. 1 GWh is one million units (kWh)</td></tr><tr><td>Unit</td><td>1 kWh, as on an electricity bill</td></tr><tr><td>Power cut (load shedding)</td><td>Demand the grid could not supply</td></tr><tr><td>Peak</td><td>The hour with the highest demand</td></tr><tr><td>Demand response</td><td>Moving electricity use to a better hour</td></tr><tr><td>Baseline</td><td>What would have happened without the plan</td></tr><tr><td>Capacity factor</td><td>Share of full power, averaged over a year</td></tr><tr><td>Point</td><td>A difference between two percentages: from 16 % to 21 % is 5 points</td></tr><tr><td>Physics estimate</td><td>The careful number, from wind and turbine alone</td></tr><tr><td>AI estimate</td><td>The upper number, corrected with what real farms made</td></tr><tr><td>LCOE</td><td>What one unit costs over the life of the plant</td></tr><tr><td>NPV</td><td>What the project is worth in today's money</td></tr><tr><td>IRR</td><td>Yearly return on the money put in</td></tr><tr><td>ERA5</td><td>A worldwide archive of past weather</td></tr><tr><td>MCP</td><td>A standard way for AI assistants to use tools</td></tr></tbody></table>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -458,8 +528,18 @@
    "part": "technical",
    "title": "Changelog",
    "lead": "Every published version of this page.",
-   "body": "<h3>Product</h3><table><thead><tr><th>Date</th><th>Change</th></tr></thead><tbody><tr><td>25 December 2026</td><td>This page, with the open site finder and the check against the real plant</td></tr><tr><td>25 December 2026</td><td>Sea Atlas, monthly wind reports, Ask AI bar, grid planner</td></tr><tr><td>24 December 2026</td><td>AI agent team, search of the whole sea, advisor and forecast panels</td></tr><tr><td>18 December 2026</td><td>AI site design, wind map, working from text alone</td></tr><tr><td>Before</td><td>Sites, 2D and 3D layout, wind, energy, money, AI correction</td></tr></tbody></table>",
+   "body": "<h3>Product</h3><table><thead><tr><th>Date</th><th>Change</th></tr></thead><tbody><tr><td>25 December 2026</td><td>Wind and demand planned together, stop button, closed hours, safety drills, signed plans, export</td></tr><tr><td>25 December 2026</td><td>This page, with the open site finder and the check against the real plant</td></tr><tr><td>25 December 2026</td><td>Sea Atlas, monthly wind reports, Ask AI bar, grid planner</td></tr><tr><td>24 December 2026</td><td>AI agent team, search of the whole sea, advisor and forecast panels</td></tr><tr><td>18 December 2026</td><td>AI site design, wind map, working from text alone</td></tr><tr><td>Before</td><td>Sites, 2D and 3D layout, wind, energy, money, AI correction</td></tr></tbody></table>",
    "visual": "changelog",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "proof-map",
+   "part": "proof",
+   "title": "Where each answer is proven",
+   "lead": "For anyone who checks our work: the question, our short answer, where to see it, and what is still missing.",
+   "body": "<h3>Does it make a real difference?</h3><table><thead><tr><th>Question</th><th>Answer</th><th>See</th><th>Still missing</th></tr></thead><tbody><tr><td>Who gains, and why does it matter?</td><td>Everyone cut off on {{g.cutDays}} of {{g.logDays}} days</td><td>Slide 1, Who gains</td><td>Interviews with users</td></tr><tr><td>From which starting point?</td><td>{{g.outageGwh}} GWh cut off, from the operator's hourly log</td><td>The test year</td><td>A utility's own meter data</td></tr><tr><td>How much better?</td><td>{{g.bothPct}} % fewer power cuts, {{g.bothPeak}} MW lower peak</td><td>The test year</td><td>A measured pilot</td></tr><tr><td>Can people join easily?</td><td>A message and a clock, in Bangla. No new device for pumps and charging.</td><td>Use that can wait</td><td>Proof that people follow it</td></tr><tr><td>Is it good for money, people and nature?</td><td>Yes in the simulation, with costs shown</td><td>Savings and payback, Nature and climate</td><td>Payments to users</td></tr></tbody></table><h3>Is it new?</h3><table><thead><tr><th>Question</th><th>Answer</th><th>See</th><th>Still missing</th></tr></thead><tbody><tr><td>Compared with what?</td><td>Today's fixed rule: {{g.ruleWorse}} days with a worse peak, ours {{g.bothWorse}}</td><td>Slide 4, What is new here</td><td>A trial beside another product</td></tr><tr><td>What is original?</td><td>Choice of wind site and daily plan share one engine</td><td>One day, step by step</td><td>A patent search</td></tr><tr><td>Does it run?</td><td>Yes, try the live demo</td><td>Slide 3</td><td>–</td></tr><tr><td>Why is it hard to copy?</td><td>Three years of cleaned grid data, a sea grid, tested rules</td><td>What is new here</td><td>Data that only we hold</td></tr></tbody></table><h3>Is it true, and can it earn money?</h3><table><thead><tr><th>Question</th><th>Answer</th><th>See</th><th>Still missing</th></tr></thead><tbody><tr><td>Can I repeat it?</td><td>Yes: one command gives the same result</td><td>The test year</td><td>A repeat by an outside team</td></tr><tr><td>How good are the data?</td><td>Public, with the source for each number</td><td>Data sources, How sure we are</td><td>Expert review</td></tr><tr><td>Who wants it?</td><td>Nobody has signed</td><td>Slide 10</td><td>Letters, interviews, a first buyer</td></tr><tr><td>Price and unit cost?</td><td>BDT {{g.fee}} a kW a year; our cost BDT {{g.ownCost}}</td><td>Savings and payback, The 100 million dollar case</td><td>A price a customer accepted</td></tr></tbody></table><h3>Is it safe for the grid?</h3><table><thead><tr><th>Question</th><th>Answer</th><th>See</th><th>Still missing</th></tr></thead><tbody><tr><td>Does it cover the whole task?</td><td>Usage, forecast, control, savings</td><td>One day, step by step</td><td>Automatic control, on purpose</td></tr><tr><td>Does it respect the grid?</td><td>All {{g.days}} plans passed every rule</td><td>How a plan is made and checked</td><td>Limits of single substations and cables</td></tr><tr><td>Is it secure and responsible?</td><td>Nine live drills, signed plans, a stop button</td><td>Slide 9, Security</td><td>An outside security test</td></tr><tr><td>Will it run every day, and grow?</td><td>Short sums, clear errors, no plan without data</td><td>Performance and running cost</td><td>A large load test</td></tr></tbody></table>",
+   "visual": null,
    "diagram": "",
    "hidden": false
   },
@@ -467,8 +547,8 @@
    "id": "impact",
    "part": "proof",
    "title": "Who gains, and by how much",
-   "lead": "Impact: better first choices, before the big money is spent.",
-   "body": "<table><thead><tr><th>Question</th><th>Answer</th><th>Kind</th></tr></thead><tbody><tr><td>Who has the problem?</td><td>Planners, wind developers and the banks behind them</td><td>Our view</td></tr><tr><td>Starting point</td><td>The largest plant makes {{w.realGwh}} GWh a year; {{w.expectedGwh}} were expected</td><td>Measured, and reported</td></tr><tr><td>What the gap costs</td><td>About BDT {{w.gapMillion}} million of electricity a year</td><td>Calculated at the reported price</td></tr><tr><td>What AEOLUS adds</td><td>Energy miss cut from {{w.errorPhysics}} to {{w.errorAi}} points</td><td>Tested on {{w.farms}} US farms</td></tr><tr><td>Time</td><td>All {{w.cells}} sea squares searched in under a second</td><td>Measured</td></tr><tr><td>Later</td><td>10 GW at sea: {{w.tenGwGwh}} GWh a year, before losses</td><td>Estimate</td></tr></tbody></table><h3>Can people use it?</h3><ul><li>Free, on a phone or a computer, with nothing to install.</li><li>The AI answers in English and in Bangla.</li><li>It works without a wind expert, and shows an expert every step.</li></ul><h3>Global goals</h3><table><thead><tr><th>Goal</th><th>How</th></tr></thead><tbody><tr><td>7, clean energy</td><td>Finds places for wind power</td></tr><tr><td>9, industry and innovation</td><td>An open planning tool for a new industry</td></tr><tr><td>13, climate action</td><td>Helps clean power start in the right place</td></tr><tr><td>17, partnership</td><td>Open data, an open API and shared methods</td></tr></tbody></table>",
+   "lead": "Fewer power cuts, from a starting point that the grid operator measured.",
+   "body": "<table><thead><tr><th>Question</th><th>Answer</th><th>Kind</th></tr></thead><tbody><tr><td>Who has the problem?</td><td>Homes, farms and factories that are cut off, and the utility that burns oil</td><td>Our view</td></tr><tr><td>Starting point</td><td>{{g.outageGwh}} GWh cut off; oil plants run hardest in the evening</td><td>Measured by the operator</td></tr><tr><td>With wind and moved use</td><td>{{g.bothGwh}} GWh less cut off ({{g.bothPct}} %)</td><td>Simulated</td></tr><tr><td>Lower peak for power plants</td><td>{{g.bothPeak}} MW on average</td><td>Simulated</td></tr><tr><td>Fuel</td><td>BDT {{g.bothFuelBillion}} billion less</td><td>Simulated</td></tr><tr><td>Worth to the country</td><td>BDT {{g.bothValueBillion}} billion a year</td><td>Calculated</td></tr><tr><td>CO₂</td><td>{{g.bothCo2}} tonnes less</td><td>Calculated</td></tr><tr><td>What a bad site costs</td><td>Cox's Bazar misses about BDT {{w.gapMillion}} million of electricity a year</td><td>Calculated</td></tr></tbody></table><h3>Can people use it?</h3><ul><li>The page is free, works on a phone, and needs no account.</li><li>The AI and the messages work in Bangla and English.</li><li>Pumps and chargers need only a message and a clock.</li></ul><h3>Global goals</h3><table><thead><tr><th>Goal</th><th>How</th></tr></thead><tbody><tr><td>7, clean energy</td><td>Places for wind power, and fewer power cuts</td></tr><tr><td>9, industry and innovation</td><td>An open planning tool for a new industry</td></tr><tr><td>13, climate action</td><td>Clean power that replaces oil</td></tr><tr><td>17, partnership</td><td>Open data, an open API and shared methods</td></tr></tbody></table>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -477,8 +557,8 @@
    "id": "innovation",
    "part": "proof",
    "title": "What is new here",
-   "lead": "Innovation: the whole first decision in one place, for our own sea.",
-   "body": "<table><thead><tr><th></th><th>Usual way</th><th>AEOLUS</th></tr></thead><tbody><tr><td>Where to look</td><td>One place at a time</td><td>Every 5 km of Bangladesh's sea</td></tr><tr><td>Energy</td><td>One number</td><td>A careful number and an AI range</td></tr><tr><td>Limits</td><td>Found later</td><td>Checked first: depth, border, storms, Sundarbans</td></tr><tr><td>Money</td><td>A separate spreadsheet</td><td>The same screen, in taka</td></tr><tr><td>Help</td><td>An expert</td><td>AI agents that show their steps</td></tr></tbody></table><h3>Hard to copy</h3><ul><li>A ready sea grid with wind, depth, storms and borders together</li><li>A tested correction with a stated error</li><li>{{live.mcpTools}} tools that any AI assistant can use</li></ul>",
+   "lead": "One engine for two decisions that are usually made apart.",
+   "body": "<table><thead><tr><th></th><th>Usual way</th><th>AEOLUS</th></tr></thead><tbody><tr><td>Where to build</td><td>One place at a time</td><td>Every 5 km of Bangladesh's sea</td></tr><tr><td>Energy</td><td>One number</td><td>A careful number and an AI range</td></tr><tr><td>Which use can wait</td><td>The same notice every day</td><td>A new plan each day, with the wind forecast inside</td></tr><tr><td>Is it safe?</td><td>Trust</td><td>Seven rules and live drills anyone can run</td></tr><tr><td>Money</td><td>A separate spreadsheet</td><td>The same screen, in taka</td></tr><tr><td>Help</td><td>An expert</td><td>AI agents that show their steps</td></tr></tbody></table><h3>Measured on the same days</h3><p>With the same wind and the same users, the fixed rule lowers the peak by {{g.rulePeak}} MW and AEOLUS by {{g.bothPeak}} MW. The fixed rule sends everybody to 11 pm, when demand is often still high.</p><h3>Hard to copy</h3><ul><li>Three years of cleaned hourly grid data, with power cuts</li><li>A sea grid with wind, depth, storms and borders together</li><li>A tested wind correction with a stated error</li><li>{{live.mcpTools}} tools that any AI assistant can use</li></ul><p>The data is public, so a strong company could rebuild it. Real meter data from a first partner would be the lasting advantage.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -490,6 +570,76 @@
    "lead": "Evidence: we compared AEOLUS with the only large wind plant in Bangladesh.",
    "body": "<table><thead><tr><th></th><th>Share of full power</th></tr></thead><tbody><tr><td>Really made, from {{w.logDays}} days of the national grid log</td><td>{{w.realPct}} %</td></tr><tr><td>AEOLUS, AI range</td><td>{{w.lowPct}} to {{w.highPct}} %</td></tr><tr><td>AEOLUS, middle</td><td>{{w.aiPct}} %</td></tr><tr><td>AEOLUS, physics alone</td><td>{{w.physicsPct}} %</td></tr><tr><td>Expected by the owner (<a href=\"https://www.tbsnews.net/bangladesh/energy/coxs-bazar-60mw-wind-power-plant-making-use-natures-gift-855416\">TBS</a>)</td><td>{{w.expectedPct}} %</td></tr><tr><td>Reported by a newspaper (<a href=\"https://www.thedailystar.net/business/news/sea-breeze-power-blades-coxs-bazar-leads-wind-energy-push-4153951\">The Daily Star</a>)</td><td>About 17 %</td></tr></tbody></table><h3>What this does not prove</h3><ul><li>It is one plant, and we compared after it was built.</li><li>Our range is wide. The owner's figure also fits inside it, at the very top.</li><li>We used our 3.6 MW class. The plant has 3 MW turbines on 110 m towers.</li><li>The log shows zero output in {{w.zeroHoursPct}} % of hours. Some may be repairs, a full grid or missing data, not calm air.</li><li>About 2 MW of small old turbines are counted in the same log column.</li><li>We divide by 60 MW. The 22 turbines could be counted as 66 MW, which would make the real share about 15 %, just below our range.</li></ul><h3>Repeat it</h3><pre>GET  /api/v1/showcase                 the numbers on this page\nPOST /api/v1/site-design/try          the open search\npython scripts/build_study_grid.py    the sea grid from its sources</pre>",
    "visual": "wind-check",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "year-test",
+   "part": "proof",
+   "title": "The test year",
+   "lead": "We replayed {{g.days}} days of 2026 as if {{g.windMw}} MW of new wind stood at our ten best places.",
+   "body": "<h3>Rules of the test</h3><ol><li>The plan sees only what was known the evening before.</li><li>The wind of each day is the real wind from the ERA5 archive, less 10 % for losses.</li><li>Saved power first ends power cuts, then replaces oil, then gas.</li><li>Moved use may take cheap power only up to what the plants really made that day. The rest is counted as oil.</li></ol><table><thead><tr><th>Method</th><th>Power cuts avoided</th><th>Lower peak</th><th>Days with a worse peak</th></tr></thead><tbody><tr><td>Moved use alone</td><td>{{g.moveGwh}} GWh ({{g.movePct}} %)</td><td>{{g.movePeak}} MW</td><td>{{g.moveWorse}}</td></tr><tr><td>New wind alone</td><td>{{g.windAvoidedGwh}} GWh ({{g.windPct}} %)</td><td>{{g.windPeak}} MW</td><td>{{g.windWorse}}</td></tr><tr><td>Wind and today's fixed rule</td><td>{{g.ruleGwh}} GWh ({{g.rulePct}} %)</td><td>{{g.rulePeak}} MW</td><td>{{g.ruleWorse}}</td></tr><tr><td><strong>Wind and the AEOLUS plan</strong></td><td><strong>{{g.bothGwh}} GWh ({{g.bothPct}} %)</strong></td><td><strong>{{g.bothPeak}} MW</strong></td><td><strong>{{g.bothWorse}}</strong></td></tr></tbody></table><p>Most of the gain comes from the wind. The plan adds more in calm months: in October wind alone avoids {{g.octWind}} GWh, and both together {{g.octBoth}} GWh.</p><h3>Repeat it</h3><pre>python -m app.cli demand-backtest\nGET /api/v1/demand/wind-backtest\nGET /api/v1/demand/drills</pre>",
+   "visual": "grid-months",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "uncertainty",
+   "part": "proof",
+   "title": "How sure we are",
+   "lead": "A single number hides the doubt. Here is the doubt.",
+   "body": "<table><thead><tr><th>What if</th><th>Power cuts avoided</th><th>Lower peak</th></tr></thead><tbody><tr><td>Our main result</td><td>{{g.bothPct}} %</td><td>{{g.bothPeak}} MW</td></tr><tr><td>Other weather and demand, likely range</td><td>{{g.lowPct}} to {{g.highPct}} %</td><td>{{g.lowPeak}} to {{g.highPeak}} MW</td></tr><tr><td>Only half the users take part</td><td>{{g.halfPct}} %</td><td>{{g.halfPeak}} MW</td></tr><tr><td>Only a quarter take part</td><td>{{g.quarterPct}} %</td><td>{{g.quarterPeak}} MW</td></tr><tr><td>Everyone acts one hour late</td><td>{{g.latePct}} %</td><td>{{g.latePeak}} MW, and {{g.lateWorse}} days with a worse peak</td></tr></tbody></table><p>The range comes from drawing two-week blocks of the year again 2,000 times. It covers the luck of one year. It does not cover the size of the groups, which we took from public statements, or the wind farms, which do not exist yet.</p><p>People who act late are the biggest risk for the peak. That is why a pilot starts with only 10 MW.</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "economics",
+   "part": "proof",
+   "title": "Savings, cost and payback",
+   "lead": "All money is for the country as a whole, not for one company.",
+   "body": "<table><thead><tr><th></th><th>Move {{g.enabledMw}} MW of use</th><th>Build {{g.windMw}} MW at sea</th></tr></thead><tbody><tr><td>Build or set up</td><td>BDT {{g.moveSetupBillion}} billion (200 dollars per kW, <a href=\"https://www.osti.gov/servlets/purl/1373278\">56 US systems</a>)</td><td>BDT {{g.windBuildBillion}} billion (2,852 dollars per kW, <a href=\"https://www.irena.org/-/media/Files/IRENA/Agency/Publication/2025/Jul/IRENA_TEC_RPGC_in_2024_Summary_2025.pdf\">IRENA world average</a>)</td></tr><tr><td>Run, each year</td><td>BDT {{g.moveRunBillion}} billion (<a href=\"https://rmi.org/wp-content/uploads/dlm_uploads/2024/07/transforming_delhis_power_grid.pdf\">RMI, Delhi</a>)</td><td>BDT {{g.windRunBillion}} billion (2.5 % of the build cost, our assumption)</td></tr><tr><td>Worth, each year</td><td>BDT {{g.moveValueBillion}} billion</td><td>BDT {{g.windValueBillion}} billion</td></tr><tr><td>Pays back in</td><td>{{g.movePayback}} years (range {{g.movePaybackLow}} to {{g.movePaybackHigh}} without new wind)</td><td>{{g.windPayback}} years</td></tr></tbody></table><p>\"Worth\" is fuel saved plus the power that is no longer cut off. We count such a unit at BDT {{g.oilPrice}}, the cost of making it with oil. For a factory that stands still it is worth more, so this is careful. Payments to users are not included.</p><p>Wind at sea is slow to pay back at this price. A choice of better places and cheaper building matter most.</p><h3>Cost of each kW we manage</h3><table><thead><tr><th>Measure</th><th>Value</th></tr></thead><tbody><tr><td>One kW for one year, set-up spread over 10 years at 10 % interest</td><td>BDT {{g.kwYear}}</td></tr><tr><td>One unit moved to another hour</td><td>BDT {{g.kwhMoved}}</td></tr><tr><td>One unit less cut off: programme</td><td>BDT {{g.kwhCut}}</td></tr><tr><td>One unit less cut off: extra fuel</td><td>BDT {{g.kwhCutFuel}}</td></tr><tr><td>The same unit made with oil, fuel only</td><td>BDT {{g.oilPrice}}</td></tr></tbody></table><p>So on cost alone, moving use is about as dear as burning oil. Its extra value is the lower peak, and that it needs no new power plant. Cheaper set-up is the biggest lever: message-only groups cost far less than automatic ones.</p>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "scale-case",
+   "part": "proof",
+   "title": "The 100 million dollar case",
+   "lead": "What would have to be true. This is a sum, not a forecast.",
+   "body": "<table><thead><tr><th>Way to 100 million dollars a year</th><th>Volume needed</th><th>Is it realistic?</th></tr></thead><tbody><tr><td>Only the yearly fee</td><td>{{g.usd100mMw}} MW of managed use</td><td>Not in Bangladesh alone: record demand is 19,027 MW</td></tr><tr><td>Only wind site studies</td><td>{{g.usd100mStudyMw}} MW studied each year</td><td>No</td></tr><tr><td>A mix</td><td>4,200 MW here, about 14,000 MW in neighbouring countries, 4,200 MW of studies a year</td><td>Only after years of proof here</td></tr></tbody></table><h3>One kW, one year</h3><table><thead><tr><th>Item</th><th>BDT</th></tr></thead><tbody><tr><td>Fee from the utility (assumption)</td><td>{{g.fee}}</td></tr><tr><td>Messages, support, measuring (assumption)</td><td>{{g.ownCost}}</td></tr><tr><td>Left for the team and growth</td><td>450</td></tr></tbody></table><ul><li>A team of BDT 30 million a year is paid from {{g.breakEven}} MW on.</li><li>Income repeats each year, but only while the kW show at the meter.</li><li>One utility would be our whole income at first. That is a risk.</li><li>A site study costs 0.1 % of the build cost, about {{g.studyUsd}} dollars per MW (assumption).</li></ul>",
+   "visual": "grid-scale",
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "environment",
+   "part": "proof",
+   "title": "Nature and climate",
+   "lead": "Clean power only helps if we count honestly and keep away from fragile places.",
+   "body": "<h3>CO₂</h3><table><thead><tr><th>Case</th><th>CO₂ in the test year</th></tr></thead><tbody><tr><td>New wind alone</td><td>{{g.windCo2}} tonnes less</td></tr><tr><td>Moved use alone</td><td>{{g.moveCo2}} tonnes more</td></tr><tr><td>Both</td><td>{{g.bothCo2}} tonnes less</td></tr></tbody></table><p>Moving use alone raises CO₂. More people get power, and coal and gas often fill the night. So we do not call it green without new wind. Factors: oil 0.65, coal 0.96 and gas 0.47 kg per unit (<a href=\"https://unfccc.int/sites/default/files/resource/Updated%20BUR1%20Report_15_11_2023.pdf\">Bangladesh's report to the UN</a>). Building the turbines is not counted.</p><h3>Nature</h3><table><thead><tr><th>Topic</th><th>Now</th></tr></thead><tbody><tr><td>Sundarbans World Heritage forest</td><td>The squares next to it are ruled out</td></tr><tr><td>Very shallow water and the coast strip</td><td>Ruled out below 5 m and within 5 km</td></tr><tr><td>Fish breeding, birds, dolphins, other protected sea areas</td><td>Not checked. We found no open map we could use.</td></tr><tr><td>Fishing families and shipping</td><td>Not checked. They must be asked before a site is chosen.</td></tr></tbody></table><h3>Where the science comes from</h3><table><thead><tr><th>Data</th><th>Source</th><th>Known limit</th></tr></thead><tbody><tr><td>Wind, every hour</td><td>ERA5, Copernicus</td><td>Too low in some coastal places</td></tr><tr><td>Sea depth</td><td>GEBCO</td><td>About 450 m squares</td></tr><tr><td>Cyclones</td><td>IBTrACS, NOAA</td><td>Past storms only</td></tr><tr><td>Demand, fuel, power cuts</td><td><a href=\"https://erp.powergrid.gov.bd/web/generations/view_generations\">Power Grid Bangladesh</a></td><td>One national number per hour</td></tr><tr><td>US wind farms</td><td>EIA-923</td><td>On land, not in Bangladesh</td></tr></tbody></table>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "resilience",
+   "part": "proof",
+   "title": "When things go wrong",
+   "lead": "A plan must not make a bad day worse.",
+   "body": "<table><thead><tr><th>Event</th><th>What the test or drill shows</th></tr></thead><tbody><tr><td>Calm month</td><td>In October wind alone avoids {{g.octWind}} GWh; with moved use {{g.octBoth}} GWh</td></tr><tr><td>All new wind farms stop at once</td><td>The plan still makes no higher peak, on all {{g.days}} days</td></tr><tr><td>Wrong forecast</td><td>On {{g.bothWorse}} of {{g.days}} days the real peak still rose</td></tr><tr><td>False or missing data</td><td>Waits for a person, or no plan</td></tr><tr><td>Our server is down</td><td>The grid runs as usual, because AEOLUS is only advice</td></tr><tr><td>Cyclone</td><td>The site search counts strong storms since 1980 and can prefer calmer places. It does not design for storm strength.</td></tr></tbody></table>",
+   "visual": null,
+   "diagram": "",
+   "hidden": false
+  },
+  {
+   "id": "rules",
+   "part": "proof",
+   "title": "Rules and standards",
+   "lead": "We have no certificate. This is what a real project would need.",
+   "body": "<table><thead><tr><th>Area</th><th>What applies</th><th>Where we stand</th></tr></thead><tbody><tr><td>Grid safety</td><td>Bangladesh Grid Code; the utility's own limits</td><td>Not checked by a grid engineer</td></tr><tr><td>Prices and payments</td><td>Approval by BERC</td><td>Not asked yet</td></tr><tr><td>Measuring savings</td><td>IPMVP</td><td>Plan written, not audited</td></tr><tr><td>Cyber security</td><td>ISO 27001, IEC 62443</td><td>Not certified</td></tr><tr><td>Utility messages</td><td>OpenADR 3</td><td>Same shape, not certified</td></tr><tr><td>Wind farms</td><td>IEC 61400, environmental approval, sea-use permits</td><td>Not started; AEOLUS is only the first choice</td></tr><tr><td>Personal data</td><td>National data only; accounts hold an email and a scrambled password</td><td>In place</td></tr></tbody></table>",
+   "visual": null,
    "diagram": "",
    "hidden": false
   },
@@ -508,7 +658,7 @@
    "part": "proof",
    "title": "Honest by design",
    "lead": "Safety: a wrong number is worse than no number.",
-   "body": "<table><thead><tr><th>Risk</th><th>What AEOLUS does</th></tr></thead><tbody><tr><td>Someone takes an estimate for a promise</td><td>Every result says: demo screening data, not bankable</td></tr><tr><td>The AI makes up a number</td><td>It may only repeat numbers from tools</td></tr><tr><td>The AI number looks too good</td><td>The careful physics number always stands beside it</td></tr><tr><td>A place outside the known wind</td><td>A warning is shown</td></tr><tr><td>A site in another country's sea</td><td>The search leaves it out</td></tr><tr><td>Damage to nature</td><td>The edge of the Sundarbans is ruled out</td></tr><tr><td>Losing your work</td><td>The AI makes copies; deleting needs your click</td></tr></tbody></table>",
+   "body": "<table><thead><tr><th>Risk</th><th>What AEOLUS does</th></tr></thead><tbody><tr><td>Someone takes an estimate for a promise</td><td>Every result says: demo screening data, not bankable</td></tr><tr><td>The AI makes up a number</td><td>It may only repeat numbers from tools</td></tr><tr><td>A plan is treated as an order</td><td>AEOLUS only advises; a person decides</td></tr><tr><td>The AI number looks too good</td><td>The careful physics number always stands beside it</td></tr><tr><td>A place outside the known wind</td><td>A warning is shown</td></tr><tr><td>A site in another country's sea</td><td>The search leaves it out</td></tr><tr><td>Damage to nature</td><td>The edge of the Sundarbans is ruled out</td></tr><tr><td>Losing your work</td><td>The AI makes copies; deleting needs your click</td></tr></tbody></table>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -518,7 +668,7 @@
    "part": "proof",
    "title": "What we do not know yet",
    "lead": "",
-   "body": "<ul><li>No pilot, customer or signed agreement.</li><li>No measured wind from Bangladesh's sea. All wind there comes from a weather archive.</li><li>The AI correction learned from US farms on land.</li><li>Losses between turbines, in cables and in the grid are not taken off.</li><li>Shipping lanes, fishing, seabed and the grid connection are not checked.</li><li>Build cost does not yet grow with depth or distance.</li><li>The storm count uses past tracks. It is not a design for storm strength.</li><li>This page was written with help from AI. The numbers come from the running system or from the linked sources.</li></ul>",
+   "body": "<ul><li>No pilot, customer, expert review or signed agreement.</li><li>The new wind farms do not exist. Their output is real past wind turned into power by a formula.</li><li>The size of each group that can wait comes from public statements, not from meters.</li><li>We assume that freed power reaches people who are cut off. Local cables can prevent that: we see only national totals.</li><li>No measured wind from Bangladesh's sea. The AI correction learned from US farms on land.</li><li>Losses are a flat 10 % in the test year, and not taken off in the site numbers.</li><li>Shipping, fishing, seabed and the grid connection at sea are not checked.</li><li>Set-up costs come from the United States, because we found none for Bangladesh.</li><li>This page was written with help from AI. The numbers come from the running system or from the linked sources.</li></ul>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -528,7 +678,7 @@
    "part": "proof",
    "title": "What we claim, and what we do not",
    "lead": "",
-   "body": "<table><thead><tr><th>We say</th><th>We do not say</th></tr></thead><tbody><tr><td>AEOLUS helps choose where to measure first</td><td>AEOLUS replaces measuring</td></tr><tr><td>The AI cut the miss by {{w.errorCutPct}} % on {{w.farms}} US farms</td><td>The AI is that good in Bangladesh</td></tr><tr><td>Our middle estimate for Cox's Bazar is closer than the owner's</td><td>We predicted its output</td></tr><tr><td>10 GW could fit, on wind, depth and borders</td><td>10 GW is planned or approved</td></tr><tr><td>The money model is correct arithmetic</td><td>The start prices are market prices</td></tr></tbody></table>",
+   "body": "<table><thead><tr><th>We say</th><th>We do not say</th></tr></thead><tbody><tr><td>In a replay of 2026, wind and moved use made power cuts {{g.bothPct}} % smaller</td><td>We have cut power cuts by {{g.bothPct}} %</td></tr><tr><td>The plan passed every rule we wrote, on all {{g.days}} days</td><td>It is approved for the grid</td></tr><tr><td>AEOLUS helps choose where to measure first</td><td>AEOLUS replaces measuring</td></tr><tr><td>The AI cut the wind energy miss by {{w.errorCutPct}} % on {{w.farms}} US farms</td><td>It is that good in Bangladesh</td></tr><tr><td>Our middle estimate for Cox's Bazar is closer than the owner's</td><td>We predicted its output</td></tr><tr><td>10 GW could fit, on wind, depth and borders</td><td>10 GW is planned or approved</td></tr></tbody></table>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -538,7 +688,7 @@
    "part": "proof",
    "title": "Questions people ask",
    "lead": "",
-   "body": "<h3>Is this a real product or a demo?</h3><p>The software is real and running. The results are for a first choice of sites, not for a bank.</p><h3>Why not use the Global Wind Atlas?</h3><p>It is a good map, and we show it. It does not rule out places in our sea, design a farm or work out the cost in taka.</p><h3>Why are there two energy numbers?</h3><p>Physics tends to be too low here and the AI may be too high. The truth is likely between them or close to the AI, so we show both.</p><h3>Why does Cox's Bazar look so bad?</h3><p>The wind on land there is weak: about {{w.exWind}} m/s. The best sea places have over 5.5.</p><h3>What part is really AI?</h3><p>The energy correction, the grouping of the sea, and the agents that search, design and explain. The physics and the money are plain tested code.</p><h3>What do you need next?</h3><p>One year of measured wind from the coast or the sea, and one developer or agency to try it on a real site.</p>",
+   "body": "<h3>Is this a real product or a demo?</h3><p>The software is real and running. The results are for planning, not for a bank or an automatic switch.</p><h3>What part is really AI?</h3><p>The demand forecast, the wind correction, the grouping of the sea, and the agents that search and explain. The plan, the rules and the money are plain tested code.</p><h3>Why should anyone move their use?</h3><p>Factories and charging stations pay less outside the evening. Small pump owners do not, until their price changes.</p><h3>What if nobody follows the plan?</h3><p>With a quarter of the users, power cuts are {{g.quarterPct}} % smaller instead of {{g.bothPct}} %. The wind alone gives {{g.windPct}} %.</p><h3>Can AEOLUS cause a blackout?</h3><p>It cannot switch anything. If people follow a bad plan together, the peak could rise. That is why there are seven rules, a cap and a stop button.</p><h3>Why not use the Global Wind Atlas?</h3><p>It is a good map, and we show it. It does not rule out places in our sea, work out the cost in taka or plan a day.</p><h3>Why are there two energy numbers for a site?</h3><p>Physics tends to be too low here and the AI may be too high. We show both.</p><h3>What do you need next?</h3><p>One utility that lets us watch for a month, and one year of measured wind from the coast or the sea.</p>",
    "visual": null,
    "diagram": "",
    "hidden": false
@@ -548,7 +698,7 @@
    "part": "proof",
    "title": "Sources",
    "lead": "",
-   "body": "<ul><li><a href=\"https://www.tbsnews.net/bangladesh/energy/coxs-bazar-60mw-wind-power-plant-making-use-natures-gift-855416\">The Business Standard, Cox's Bazar plant, 20 May 2024</a></li><li><a href=\"https://www.thedailystar.net/business/news/sea-breeze-power-blades-coxs-bazar-leads-wind-energy-push-4153951\">The Daily Star, Cox's Bazar output, 18 April 2026</a></li><li><a href=\"https://erp.powergrid.gov.bd/web/generations/view_generations\">Power Grid Bangladesh, hourly generation log</a></li><li><a href=\"https://theclimatewatch.com/bangladeshs-wind-power-push-stalls-amid-fossil-fuel-dependence-and-grid-failures/\">The Climate Watch, Bangladesh's wind power push</a></li><li><a href=\"https://www.mdpi.com/2071-1050/18/19/9938\">Sustainability, Bangladesh's wind target for 2030</a></li><li><a href=\"https://guidetoanoffshorewindfarm.com/guide/p-development-and-project-management/p-3-resource-and-metocean-assessment/\">Guide to an Offshore Wind Farm, wind and sea measurement</a></li><li><a href=\"https://cds.climate.copernicus.eu/\">ERA5 weather archive, Copernicus</a></li><li><a href=\"https://www.gebco.net/\">GEBCO sea depth</a></li><li><a href=\"https://www.ncei.noaa.gov/products/international-best-track-archive\">IBTrACS cyclone tracks, NOAA</a></li><li><a href=\"https://www.eia.gov/electricity/data/eia923/\">EIA-923, output of US power plants</a></li><li><a href=\"https://globalwindatlas.info/\">Global Wind Atlas</a></li><li><a href=\"https://wasp.dtu.dk/\">WAsP</a></li><li><a href=\"https://vortexfdc.com/\">Vortex</a></li><li><a href=\"https://www.renewables.ninja/\">Renewables.ninja</a></li></ul>",
+   "body": "<ul><li><a href=\"https://www.tbsnews.net/bangladesh/energy/coxs-bazar-60mw-wind-power-plant-making-use-natures-gift-855416\">The Business Standard, Cox's Bazar plant, 20 May 2024</a></li><li><a href=\"https://www.thedailystar.net/business/news/sea-breeze-power-blades-coxs-bazar-leads-wind-energy-push-4153951\">The Daily Star, Cox's Bazar output, 18 April 2026</a></li><li><a href=\"https://erp.powergrid.gov.bd/web/generations/view_generations\">Power Grid Bangladesh, hourly generation log</a></li><li><a href=\"https://theclimatewatch.com/bangladeshs-wind-power-push-stalls-amid-fossil-fuel-dependence-and-grid-failures/\">The Climate Watch, Bangladesh's wind power push</a></li><li><a href=\"https://www.mdpi.com/2071-1050/18/19/9938\">Sustainability, Bangladesh's wind target for 2030</a></li><li><a href=\"https://guidetoanoffshorewindfarm.com/guide/p-development-and-project-management/p-3-resource-and-metocean-assessment/\">Guide to an Offshore Wind Farm, wind and sea measurement</a></li><li><a href=\"https://cds.climate.copernicus.eu/\">ERA5 weather archive, Copernicus</a></li><li><a href=\"https://www.gebco.net/\">GEBCO sea depth</a></li><li><a href=\"https://www.ncei.noaa.gov/products/international-best-track-archive\">IBTrACS cyclone tracks, NOAA</a></li><li><a href=\"https://www.eia.gov/electricity/data/eia923/\">EIA-923, output of US power plants</a></li><li><a href=\"https://globalwindatlas.info/\">Global Wind Atlas</a></li><li><a href=\"https://wasp.dtu.dk/\">WAsP</a></li><li><a href=\"https://vortexfdc.com/\">Vortex</a></li><li><a href=\"https://www.renewables.ninja/\">Renewables.ninja</a></li><li><a href=\"https://www.irena.org/-/media/Files/IRENA/Agency/Publication/2025/Jul/IRENA_TEC_RPGC_in_2024_Summary_2025.pdf\">IRENA, Renewable power generation costs in 2024</a></li><li><a href=\"https://www.osti.gov/servlets/purl/1373278\">Piette et al., Costs to Automate Demand Response, 2015</a></li><li><a href=\"https://rmi.org/wp-content/uploads/dlm_uploads/2024/07/transforming_delhis_power_grid.pdf\">RMI, Transforming Delhi's Power Grid, 2024</a></li><li><a href=\"https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-bpdb/2026/7/c6120d83-4390-4030-80f6-73f24145015d.pdf\">BERC, retail electricity prices, 3 June 2026 (Bangla)</a></li><li><a href=\"https://ieefa.org/sites/default/files/2026-05/Fostering%20Bangladesh%E2%80%99s%20energy%20transition.pdf\">IEEFA, Fostering Bangladesh's energy transition, May 2026</a></li><li><a href=\"https://ieefa.org/sites/default/files/2026-11/Household%20space%20cooling%20energy%20demand%20in%20Bangladesh.pdf\">IEEFA, Household space cooling in Bangladesh, November 2026</a></li><li><a href=\"https://www.bssnews.net/news/351750\">BSS, irrigation season, 16 January 2026</a></li><li><a href=\"https://unfccc.int/sites/default/files/resource/Updated%20BUR1%20Report_15_11_2023.pdf\">Bangladesh, Biennial Update Report to the UN, 2023</a></li><li><a href=\"https://www.gtai.de/de/trade/bangladesch/entwicklungsprojekte/nachhaltige-stromversorgung-durch-ki-technische-hilfe-1975340\">GTAI, AI for power distribution in Bangladesh, February 2026 (German)</a></li><li><a href=\"https://uplight.com/press/tata-power-and-autogrid-expand-ai-enabled-smart-energy-management-in-mumbai-supporting-indias-net-zero-goals/\">Uplight, AutoGrid in Mumbai</a></li><li><a href=\"https://www.enelx.com/ie/en/resources/blog/celebrating-10-gw-of-flexibility\">Enel X, 10 GW of flexible use</a></li><li>Open-Meteo, weather forecasts of the day before</li></ul>",
    "visual": null,
    "diagram": "",
    "hidden": false
