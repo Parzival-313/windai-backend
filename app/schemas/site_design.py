@@ -222,6 +222,16 @@ class SuggestIn(SearchIn):
     limit: int = Field(5, ge=1, le=10, description="How many alternatives to return.")
 
 
+class TryIn(_In):
+    """The open search on /docs. Prices default to what the Cox's Bazar plant on land was paid."""
+
+    target_mw: float = Field(100, ge=10, le=500)
+    priority: Priority = "balanced"
+    max_depth_m: float = Field(50, ge=10, le=50)
+    capex_bdt_per_mw: float = Field(238_000_000, ge=50_000_000, le=1_000_000_000)
+    tariff_bdt_per_mwh: float = Field(14_700, ge=1_000, le=60_000)
+
+
 class BestSiteIn(SuggestIn):
     limit: int = Field(3, ge=1, le=10, description="How many alternatives to compare.")
     name: str | None = Field(None, max_length=48)

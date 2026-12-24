@@ -86,6 +86,18 @@ Postman: folder **Site Design**, scenario requests in **Site Design Tests (tempo
 
 ## 3. Endpoints
 
+### `POST /try` (public)
+
+The search behind the site finder on `/docs`. No sign-in, saves nothing, reads nobody's sites. 240 requests a minute per visitor.
+
+```json
+{ "targetMw": 100, "priority": "balanced", "maxDepthM": 50, "capexBdtPerMw": 238000000, "tariffBdtPerMwh": 14700 }
+```
+
+All fields are optional; these are the defaults. `priority`: `balanced`, `energy`, `near_shore`, `shallow`, `fewer_cyclones`.
+The default prices are what the Cox's Bazar plant on land was paid, not sea prices. The answer holds `searched`, `suitable`,
+`excluded` and three `places`, each with `yield` (physics, AI and its range), `monthMs`, `costBdt` and `money` (cost per unit, IRR).
+
 ### `GET /suggestions`
 Query: the search fields above, `metric`, `model`, `count` (1–80), `targetMw`,
 `budgetBdt`, `capexBdtPerMw`, `limit` (1–10).

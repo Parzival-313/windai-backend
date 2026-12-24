@@ -245,7 +245,7 @@ def _class_counts(
 
 
 def _search_area(
-    db: Session, owner: User, q: SearchIn, blocked: dict[str, np.ndarray]
+    db: Session, owner: User | None, q: SearchIn, blocked: dict[str, np.ndarray]
 ) -> tuple[RegionOut, np.ndarray, str | None]:
     """(area, its cells, note): around a place, a site or a point, else a named region.
 
@@ -301,8 +301,8 @@ def _search_area(
     return reg, area, note
 
 
-def _find_near(db: Session, owner: User, near: str) -> tuple[str, float, float]:
-    for site in site_service.list_sites(db, owner):
+def _find_near(db: Session, owner: User | None, near: str) -> tuple[str, float, float]:
+    for site in site_service.list_sites(db, owner) if owner else []:
         if site.name.strip().lower() == near.strip().lower():
             return site.name, *site_service.point_lat_lon(site.center)
     place = study_grid.find_place(near)
@@ -386,8 +386,10 @@ def _best_reference(db: Session, class_id: str) -> tuple[str, float]:
     return site_service.BD_SITE_NAMES.get(best[1], best[1]), best[0]
 
 
-def suggest_locations(db: Session, owner: User, q: SuggestIn) -> SuggestionsOut:
+def suggest_locations(db: Session, owner: User | None, q: SuggestIn) -> SuggestionsOut:
     """The best places in an area of the sea, far enough apart to be real alternatives.
+
+    Without an owner (the open search on /docs) nobody's saved sites are read.
 
     With only a budget, plant sizes differ, so the default metric is annual energy.
     """
@@ -432,7 +434,7 @@ def suggest_locations(db: Session, owner: User, q: SuggestIn) -> SuggestionsOut:
     found = study_grid.find_cells(scores, area, blocked, priority=q.priority, limit=q.limit)
     if not found.cells:
         raise _no_match(region, area, blocked)
-    own = site_service.list_sites(db, owner)
+    own = site_service.list_sites(db, owner) if owner else []
     candidates = []
     for rank, i in enumerate(found.cells, start=1):
         cell = study_grid.load().row(i)

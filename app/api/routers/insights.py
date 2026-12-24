@@ -1,13 +1,15 @@
 """AI insights, site scores and the opportunity map."""
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.rate_limit import insight_limit, limiter
 from app.schemas.insight import HeatmapOut, InsightIn, InsightOut, SiteScoreOut
-from app.services import atlas_service, insight_service, site_service
+from app.schemas.site_design import TryIn
+from app.services import atlas_service, insight_service, site_service, wind_facts
 
 router = APIRouter(tags=["insights"])
 
@@ -27,6 +29,19 @@ def atlas(request: Request) -> Response:
         headers["Content-Encoding"] = "gzip"
         return Response(atlas_service.atlas_gzip(), media_type="application/json", headers=headers)
     return Response(atlas_service.atlas_json(), media_type="application/json", headers=headers)
+
+
+@router.post(
+    "/site-design/try",
+    summary="Best places at sea for a plant size, with energy and cost (public, saves nothing)",
+    responses={
+        422: {"description": "Invalid input, or no suitable place"},
+        429: {"description": "Too many requests"},
+    },
+)
+@limiter.limit("240/minute")  # one Wi-Fi is one address, and each slider move asks again
+def try_search(request: Request, body: TryIn, db: DbSession) -> dict[str, Any]:
+    return wind_facts.try_search(db, body)
 
 
 @router.get(

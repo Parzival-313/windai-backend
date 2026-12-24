@@ -25,7 +25,7 @@ from app.models.showcase import ShowcaseView
 from app.models.site import Site, Turbine
 from app.models.turbine_class import TurbineClass
 from app.models.user import User
-from app.services import chat_agents, demand_service, health_service
+from app.services import chat_agents, health_service, wind_facts
 from app.services.showcase_service import DHAKA
 
 logger = logging.getLogger(__name__)
@@ -143,24 +143,25 @@ def _health(app: FastAPI, db: Session) -> dict[str, Any]:
 
 # (name, group, the path that must exist, the health part it needs)
 _FEATURES = (
-    ("Demand forecast for tomorrow's grid", "Demand response", "/api/v1/demand/plan", None),
-    ("Load-shifting plan with safety checks", "Demand response", "/api/v1/demand/plan", None),
-    ("Proof on every day of 2026", "Demand response", "/api/v1/demand/backtest", None),
-    ("AI agent team that acts on the dashboard", "AI", "/api/v1/chat/stream", "AI chat"),
-    (
-        "Best-site search in the Bay of Bengal",
-        "Wind planning",
-        "/api/v1/site-design/suggestions",
-        None,
-    ),
-    ("Sea Atlas of the study area", "Wind planning", "/api/v1/site-design/atlas", None),
-    ("Wind resource and energy yield", "Wind planning", "/api/v1/sites/{site_id}/yield", None),
-    ("Cost, NPV and payback", "Finance", "/api/v1/sites/{site_id}/financials", None),
-    ("Short-term wind forecast", "Wind planning", "/api/v1/sites/{site_id}/forecast", None),
+    ("Best-site search in the Bay of Bengal", "Find", "/api/v1/site-design/suggestions", None),
+    ("Sea Atlas: build order, wind partners, zones", "Find", "/api/v1/site-design/atlas", None),
+    ("Opportunity map and site scores", "Find", "/api/v1/site-design/heatmap", None),
+    ("Global Wind Atlas map layer", "Find", "/api/v1/wind-map/gwa", None),
+    ("Wind and yearly energy of a site", "Estimate", "/api/v1/sites/{site_id}/yield", None),
+    ("AI correction with a range", "Estimate", "/api/v1/sites/{site_id}/yield/ml", None),
+    ("Wind forecast for 1 to 3 days", "Estimate", "/api/v1/sites/{site_id}/forecast", None),
+    ("Turbine layout", "Design", "/api/v1/sites/{site_id}/layout/generate", None),
+    ("What-if: other turbines or numbers", "Design", "/api/v1/sites/{site_id}/what-if", None),
+    ("Cost per unit, NPV and IRR in BDT", "Money", "/api/v1/sites/{site_id}/financials", None),
+    ("AI agents that act on the dashboard", "AI", "/api/v1/chat/stream", "AI chat"),
+    ("AI insight for each report page", "AI", "/api/v1/sites/{site_id}/insight", "AI chat"),
+    ("Site advisor in five steps", "AI", "/api/v1/advisor", "AI chat"),
     ("Answers from our own documents", "AI", "/api/v1/docs/search", "Document search"),
-    ("Tools for other AI assistants (MCP)", "Integration", None, None),
-    ("Graph of sites and turbines", "Integration", None, "Knowledge graph"),
-    ("Data lake with history", "Integration", None, "Data lake"),
+    ("Turbine fault lab (simulated)", "Lab", "/api/v1/sites/{site_id}/anomaly-lab", None),
+    ("Data lake with history", "Data", "/api/v1/analytics/query", "Data lake"),
+    ("Tools for other AI assistants (MCP)", "Data", None, None),
+    ("Graph of sites and turbines", "Data", None, "Knowledge graph"),
+    ("Grid planner (side tool)", "Data", "/api/v1/demand/plan", None),
 )
 
 
@@ -192,12 +193,8 @@ def _views(app: FastAPI, db: Session) -> dict[str, Any]:
     }
 
 
-def _demand(app: FastAPI, db: Session) -> dict[str, Any]:
-    out = {k: v for k, v in demand_service.default_backtest().items() if k != "daily"}
-    out["model"] = {
-        k: demand_service.model()[k] for k in ("trainedOn", "chosen", "test", "net_share")
-    }
-    return out
+def _wind(app: FastAPI, db: Session) -> dict[str, Any]:
+    return wind_facts.facts(db)
 
 
 BLOCKS: dict[str, Callable[[FastAPI, Session], dict[str, Any]]] = {
@@ -208,12 +205,58 @@ BLOCKS: dict[str, Callable[[FastAPI, Session], dict[str, Any]]] = {
     "health": _health,
     "features": _features,
     "views": _views,
-    "demand": _demand,
+    "wind": _wind,
 }
 
 
-def _bn(v: float) -> str:
-    return f"{v / 1e9:.1f} billion"
+def _wind_values(w: dict[str, Any]) -> dict[str, str]:
+    check, area, example, error = w["check"], w["area"], w["example"], w["error"]
+    ours, base, plant = check["ours"], example["cases"][0], check["plant"]
+    money, site = example["assumptions"], example["yield"]
+    plant_mw_bdt = plant["costMillionUsd"] * plant["bdtPerUsd"] / plant["capacityMw"]
+    tariff = plant["tariffUsdPerKwh"] * plant["bdtPerUsd"]
+    gap = (plant["expectedGwhPerYear"] - check["measured"]["gwhPerYear"]) * tariff  # million BDT
+    return {
+        "w.gapMillion": f"{round(gap, -1):,.0f}",
+        "w.realPct": f"{check['realPct']}",
+        "w.expectedPct": f"{check['expectedPct']}",
+        "w.shortfallPct": str(check["shortfallPct"]),
+        "w.realGwh": f"{check['measured']['gwhPerYear']:.0f}",
+        "w.expectedGwh": f"{plant['expectedGwhPerYear']:.0f}",
+        "w.logDays": str(check["measured"]["days"]),
+        "w.zeroHoursPct": str(check["measured"]["zeroHoursPct"]),
+        "w.physicsPct": f"{ours['physicsPct']}",
+        "w.aiPct": f"{ours['aiPct']}",
+        "w.lowPct": f"{ours['lowPct']}",
+        "w.highPct": f"{ours['highPct']}",
+        "w.oursOffPoints": f"{abs(ours['aiPct'] - check['realPct']):.0f}",
+        "w.planOffPoints": f"{abs(check['expectedPct'] - check['realPct']):.0f}",
+        "w.cells": f"{area['cells']:,}",
+        "w.open": f"{area['counts']['open']:,}",
+        "w.openPct": str(area["openPct"]),
+        "w.deep": f"{area['counts']['too deep']:,}",
+        "w.tenGwGwh": f"{area['plan'][-1]['gwh']:,}",
+        "w.tenGwPct": str(area["tenGwPct"]),
+        "w.farms": str(error["farms"]),
+        "w.errorPhysics": f"{error['physicsPoints']}",
+        "w.errorAi": f"{error['aiPoints']}",
+        "w.errorCutPct": str(error["cutPct"]),
+        "w.exWind": f"{site['windMs']:.2f}",
+        "w.exPhysicsMwh": f"{site['physicsMwh']:,.0f}",
+        "w.exAiMwh": f"{site['aiMwh']:,.0f}",
+        "w.exPhysicsLcoe": f"{base['physicsLcoe'] / 1000:.1f}",
+        "w.exAiLcoe": f"{base['aiLcoe'] / 1000:.1f}",
+        "w.exPhysicsIrr": f"{base['physicsIrrPct']}",
+        "w.exAiIrr": f"{base['aiIrrPct']}",
+        "w.capexMillion": f"{money['capex_bdt_per_mw'] / 1e6:.0f}",
+        "w.opexMillion": f"{money['fixed_opex_bdt_per_mw_year'] / 1e6:.1f}",
+        "w.tariff": f"{money['tariff_bdt_per_mwh'] / 1000:.0f}",
+        "w.discountPct": f"{100 * money['discount_rate']:.0f}",
+        "w.years": str(money["project_life_years"]),
+        "w.degradationPct": f"{100 * money['degradation_per_year']:.1f}",
+        "w.plantCapexMillion": f"{plant_mw_bdt:.0f}",
+        "w.plantTariff": f"{tariff:.1f}",
+    }
 
 
 def _values(b: dict[str, Any]) -> dict[str, str]:
@@ -229,44 +272,8 @@ def _values(b: dict[str, Any]) -> dict[str, str]:
         out["live.agents"] = str(len(g["agents"]))
     if h := b.get("health"):
         out |= {"live.version": h["version"], "live.schema": str(h["schema"])}
-    if d := b.get("demand"):
-        ours, rule, eco, test = (
-            d["methods"]["plan"],
-            d["methods"]["rule"],
-            d["economics"],
-            d["model"]["test"],
-        )
-        evening, dawn = max(d["profile"]["oil"]), min(d["profile"]["oil"])
-        out |= {
-            "dr.days": str(d["days"]),
-            "dr.cutDays": str(d["cutDays"]),
-            "dr.bigCutDays": str(d["bigCutDays"]),
-            "dr.errorPct": f"{d['forecastMapePct']:.1f}",
-            "dr.yesterdayErrorPct": f"{d['yesterdayMapePct']:.1f}",
-            "dr.errorCutPct": f"{100 * (1 - d['forecastMapePct'] / d['yesterdayMapePct']):.0f}",
-            "dr.bandPct": f"{test['bandCoveragePct']:.0f}",
-            "dr.trainDays": str(d["model"]["trainedOn"]["days"]),
-            "dr.peakCutMw": f"{ours['peakCutMw']:,}",
-            "dr.eveningCutMw": f"{ours['eveningCutMw']:,}",
-            "dr.rulePeakCutMw": f"{rule['peakCutMw']:,}",
-            "dr.ruleWorseDays": str(rule["worsePeakDays"]),
-            "dr.worseDays": str(ours["worsePeakDays"]),
-            "dr.outageGwh": f"{ours['outageGwh']:,.0f}",
-            "dr.outageAvoidedGwh": f"{ours['outageAvoidedGwh']:,.0f}",
-            "dr.outageAvoidedPct": f"{100 * ours['outageAvoidedGwh'] / ours['outageGwh']:.0f}",
-            "dr.ruleOutageAvoidedGwh": f"{rule['outageAvoidedGwh']:,.0f}",
-            "dr.extraFuelBdt": _bn(-ours["fuelSavedBdt"]),
-            "dr.extraCo2Kt": f"{-ours['co2AvoidedT'] / 1000:,.0f}",
-            "dr.valueBdt": _bn(eco["valueBdtPerYear"]),
-            "dr.setupBdt": _bn(eco["setupBdt"]),
-            "dr.runBdt": _bn(eco["runBdtPerYear"]),
-            "dr.enabledMw": f"{eco['enabledMw']:,}",
-            "dr.payback": str(eco["paybackYears"]),
-            "dr.paybackLow": str(eco["paybackLowYears"]),
-            "dr.paybackHigh": str(eco["paybackHighYears"]),
-            "dr.oilEveningMw": f"{evening:,}",
-            "dr.oilDawnMw": f"{dawn:,}",
-        }
+    if w := b.get("wind"):
+        out |= _wind_values(w)
     return out
 
 

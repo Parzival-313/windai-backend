@@ -284,3 +284,16 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - `/docs` and `/grid/` say when the free server is waking up.
 - `DEMO_SCRIPT.md` and the old notes moved from `frontend/docs` to `docs`: everything in `frontend` is public online.
 - `render.yaml` sets `rootDir: backend`.
+
+## Docs page rewritten around wind siting (2026-12-25)
+
+- **User decision:** the page is about AEOLUS, choosing wind sites in Bangladesh and the Bay of Bengal. Demand response is off
+  the pitch. It stays as a side tool at `/grid/`, with one short section on the page.
+- **Numbers:** `services/wind_facts.py` fills the `wind` block and the `{{w.*}}` values; charts are in `frontend/js/docs/wind.js`.
+- **Open search:** `POST /site-design/try` (`docs/api/site-design.md`) drives the site finder.
+- **Check against the real plant** (`data/cox_bazar_plant.json` and the wind column of `data/grid_log.json`, 348 days): real 16.4 %
+  of 60 MW, our middle 21.8 % (15.6 to 28.0), physics 7.4 %, owner's expectation 27.7 %. A test fails if our middle stops
+  being closer than the owner's.
+- **Always say with it:** one plant; checked after it was built; our range is wide and also holds the owner's figure; another turbine
+  class; zero output in 36 % of hours for unknown reasons; counted as 66 MW the real share is about 15 %, just below our range.
+- Prices on the business slides (0.1 % of build cost) are our assumption.

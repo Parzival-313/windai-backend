@@ -339,4 +339,6 @@ def test_markdown_export(client, auth_headers):
     r = client.get(BASE + "/export.md")
     assert r.status_code == 200
     assert r.text.startswith("# AEOLUS")
-    assert "```mermaid" in r.text and "| `/api/v1/demand/plan` |" in r.text and "{{" not in r.text
+    assert (
+        "```mermaid" in r.text and "| `/api/v1/site-design/try` |" in r.text and "{{" not in r.text
+    )
