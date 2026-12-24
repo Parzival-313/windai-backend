@@ -8,6 +8,7 @@ from tests.test_mcp_yield_docs_rank import _error, _ok
 
 DESIGN_TOOLS = {
     "suggest_site_locations",
+    "check_location",
     "suggest_site_changes",
     "create_best_site",
     "create_site_variant",

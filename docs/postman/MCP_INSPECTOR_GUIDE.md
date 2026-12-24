@@ -328,10 +328,10 @@ Tools`, `MCP - Call estimate_yield - ...`, `MCP - Call search_docs - ...`, `MCP 
 rank_sites - ...`). The older request `MCP - List Tools` still checks for 4 tools and will now
 report that check as failed; use `MCP - List Tools - 7 Tools` instead.
 
-## 10. Site design update (appended 2026-12-18): 13 tools, six new
+## 10. Site design update (appended 2026-12-18): 14 tools, seven new
 
 The AI site-design feature adds six tools to `http://localhost:8000/mcp`. **The server now lists
-13 tools**: the 7 above plus `suggest_site_locations`, `suggest_site_changes`,
+14 tools**: the 7 above plus `suggest_site_locations`, `check_location` (added 2026-12-24), `suggest_site_changes`,
 `create_best_site`, `create_site_variant`, `merge_sites`, `propose_delete_site`. Earlier sections
 were written for 4 and 7 tools; nothing above was changed.
 
@@ -342,7 +342,7 @@ Rules (the same as the chat assistant, `docs/api/site-design.md`):
 - `propose_delete_site` only proposes, and only for sites the assistant made (a user or sample
   site gives `SITE_PROTECTED`). There is deliberately **no** tool to apply a proposal: the user
   applies it in the AEOLUS app or with `POST /api/v1/site-design/proposals/apply`.
-- `suggest_site_locations` and `suggest_site_changes` are read-only.
+- `suggest_site_locations`, `check_location` and `suggest_site_changes` are read-only.
 
 Try (Inspector web UI, Tools tab, or CLI as in section 5):
 
@@ -356,4 +356,4 @@ Expected: a ranked list with Hatiya Island first; a new site (`origin: assistant
 physics and ML yield; and a tool error `SITE_PROTECTED` for Teknaf (a sample site).
 
 Postman: the request `MCP - List Tools - 7 Tools` (end of **Shadman - tests**) is now named
-`MCP - List Tools - 13 Tools` and checks all 13 names; section 9 refers to it by its old name.
+`MCP - List Tools - 14 Tools` and checks all 13 names; section 9 refers to it by its old name.

@@ -1198,7 +1198,7 @@
                 }
               ]
             },
-            "description": "Ranks the reference points of a region. Saves nothing."
+            "description": "Searches Bangladesh's sea for the best places. Saves nothing. Optional: near, lat+lon, withinKm, priority, maxDepthM, minCoastKm, maxCoastKm."
           },
           "event": [
             {
@@ -1208,11 +1208,54 @@
                 "exec": [
                   "pm.test('status is 200', () => pm.response.to.have.status(200));",
                   "const b = pm.response.json();",
-                  "pm.test('ranked best first, no inland Sirajganj', () => {",
-                  "  const cf = b.candidates.map(c => c.metrics.physicsCf);",
-                  "  pm.expect(cf).to.eql([...cf].sort((x, y) => y - x));",
-                  "  pm.expect(b.candidates.map(c => c.code)).to.not.include('sirajganj');",
+                  "pm.test('places are sea grid cells, search is explained', () => {",
+                  "  b.candidates.forEach(c => pm.expect(c.code).to.match(/^grid_/));",
+                  "  pm.expect(b.search.cellsSearched).to.be.above(3000);",
+                  "  pm.expect(b.dataNote).to.include('Not checked');",
                   "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check Location",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/check?lat=21.775&lon=91.575",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "check"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "21.775"
+                },
+                {
+                  "key": "lon",
+                  "value": "91.575"
+                }
+              ]
+            },
+            "description": "Checks one place: depth, distance to the coast, cautions, yield. Give near, or lat and lon. Saves nothing."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('a suitable sea place', () => { pm.expect(b.atSea).to.eql(true); pm.expect(b.problems).to.eql([]); });"
                 ]
               }
             }
@@ -7115,7 +7158,7 @@
           ]
         },
         {
-          "name": "MCP - List Tools - 13 Tools",
+          "name": "MCP - List Tools - 14 Tools",
           "request": {
             "method": "POST",
             "header": [
@@ -7185,8 +7228,8 @@
                   "});",
                   "pm.test('offers exactly the 13 documented tools', () => {",
                   "  const tools = pm.response.json().result.tools;",
-                  "  pm.expect(tools).to.be.an('array').with.lengthOf(13);",
-                  "  pm.expect(tools.map((t) => t.name)).to.have.members(['list_sites', 'list_turbine_classes', 'create_site', 'get_site_resource', 'estimate_yield', 'search_docs', 'rank_sites', 'suggest_site_locations', 'suggest_site_changes', 'create_best_site', 'create_site_variant', 'merge_sites', 'propose_delete_site']);",
+                  "  pm.expect(tools).to.be.an('array').with.lengthOf(14);",
+                  "  pm.expect(tools.map((t) => t.name)).to.have.members(['list_sites', 'list_turbine_classes', 'create_site', 'get_site_resource', 'estimate_yield', 'search_docs', 'rank_sites', 'suggest_site_locations', 'check_location', 'suggest_site_changes', 'create_best_site', 'create_site_variant', 'merge_sites', 'propose_delete_site']);",
                   "});",
                   "pm.test('every tool has title, description, object inputSchema, and no ctx', () => {",
                   "  pm.response.json().result.tools.forEach((t) => {",

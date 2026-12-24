@@ -56,9 +56,14 @@ DESIGN_RULES = _specialist(
     "You suggest and create sites. You never edit or delete an existing site: to 'edit' one "
     "call create_site_variant (a new site), to merge call merge_sites (a new site; the "
     "originals stay), to delete call propose_delete_site (only a proposal, for sites the "
-    "assistant made; the user applies it). Each location uses the wind of its nearest "
-    "reference point (no gridded wind map), so 'best site in a region' is its best reference "
-    "point; say so. Report the new site's name, turbine class, count and its physics "
+    "assistant made; the user applies it). suggest_locations and "
+    "create_best_site search every ~5 km sea cell of Bangladesh's waters (wind, depth, coast, "
+    "borders, cyclones): say why the top place wins and what was not checked (data_note). "
+    "check_location judges one place or coordinate. For a capacity or a budget pass target_mw "
+    "or budget_bdt (BDT; ask if the "
+    "user gave another currency); never compute the count or cost yourself, and say the cost "
+    "per MW is an illustrative assumption. Report the new site's name, turbine class, count "
+    "and its physics "
     "(conservative) and ML (upper-range) yield, and any warnings.",
 )
 
@@ -154,10 +159,35 @@ def build_triage(model: Any, box: ToolBox) -> Any:
         return box.call("search_docs", query=query)
 
     @ft(name_override="suggest_locations")
-    def suggest_locations(region: str) -> dict[str, Any]:
-        """Rank candidate locations for a new site in a region: bay_of_bengal,
-        chittagong_coast, southern_tip or bangladesh. Saves nothing."""
-        return box.call("suggest_locations", region=region)
+    def suggest_locations(
+        region: str,
+        near: str = "",
+        priority: str = "",
+        max_depth_m: float = 0,
+        target_mw: float = 0,
+        budget_bdt: float = 0,
+    ) -> dict[str, Any]:
+        """Search the sea for the best places for a new site. Saves nothing.
+        region: bay_of_bengal, chittagong_coast, southern_tip or bangladesh.
+        near: a coastal place or saved site to search around instead, or empty.
+        priority: balanced, energy, near_shore, shallow or fewer_cyclones; empty = balanced.
+        max_depth_m: 0 = 50 (fixed foundations); up to 1000 for floating turbines.
+        target_mw: capacity wanted, 0 = none. budget_bdt: most to spend in BDT, 0 = none."""
+        return box.call(
+            "suggest_locations",
+            region=region,
+            near=near,
+            priority=priority,
+            max_depth_m=max_depth_m,
+            target_mw=target_mw,
+            budget_bdt=budget_bdt,
+        )
+
+    @ft(name_override="check_location")
+    def check_location(near: str, lat: float = 0, lon: float = 0) -> dict[str, Any]:
+        """Check one place: depth, distance to the coast, cautions and yield. Saves nothing.
+        near: a coastal place or saved site; or empty and give lat and lon."""
+        return box.call("check_location", near=near, lat=lat, lon=lon)
 
     @ft(name_override="suggest_site_changes")
     def suggest_site_changes(site: str) -> dict[str, Any]:
@@ -165,10 +195,28 @@ def build_triage(model: Any, box: ToolBox) -> Any:
         return box.call("suggest_site_changes", **site_args(site))
 
     @ft(name_override="create_best_site")
-    def create_best_site(region: str, turbine_class_id: str) -> dict[str, Any]:
-        """Create a NEW site at the best reference point of a region (see suggest_locations).
-        turbine_class_id: e.g. g62, or empty to let the tool choose."""
-        return box.call("create_best_site", region=region, turbine_class_id=turbine_class_id)
+    def create_best_site(
+        region: str,
+        turbine_class_id: str,
+        near: str = "",
+        priority: str = "",
+        max_depth_m: float = 0,
+        target_mw: float = 0,
+        budget_bdt: float = 0,
+    ) -> dict[str, Any]:
+        """Search the sea and create a NEW site at the best place (arguments: suggest_locations).
+        turbine_class_id: e.g. g62, or empty to let the tool choose.
+        target_mw: capacity wanted, 0 = none. budget_bdt: most to spend in BDT, 0 = none."""
+        return box.call(
+            "create_best_site",
+            region=region,
+            near=near,
+            priority=priority,
+            max_depth_m=max_depth_m,
+            turbine_class_id=turbine_class_id,
+            target_mw=target_mw,
+            budget_bdt=budget_bdt,
+        )
 
     @ft(name_override="create_site_variant")
     def create_site_variant(site: str, turbine_class_id: str, count: int) -> dict[str, Any]:
@@ -227,6 +275,7 @@ def build_triage(model: Any, box: ToolBox) -> Any:
         tools=[
             list_sites,
             suggest_locations,
+            check_location,
             suggest_site_changes,
             create_best_site,
             create_site_variant,

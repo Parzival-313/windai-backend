@@ -35,6 +35,7 @@ EXPECTED_TOOLS = {
     "rank_sites",
     # AI site design (tests/test_mcp_site_design.py)
     "suggest_site_locations",
+    "check_location",
     "suggest_site_changes",
     "create_best_site",
     "create_site_variant",

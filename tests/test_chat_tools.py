@@ -48,7 +48,10 @@ def _parse_sse(raw: str) -> list[dict | str]:
     for frame in raw.strip("\n").split("\n\n"):
         assert frame.startswith("data: ")
         payload = frame.removeprefix("data: ")
-        events.append(payload if payload == "[DONE]" else json.loads(payload))
+        event = payload if payload == "[DONE]" else json.loads(payload)
+        # progress frames (type "agent") have their own tests in test_chat_agents.py
+        if event == "[DONE]" or event["type"] != "agent":
+            events.append(event)
     return events
 
 
@@ -503,7 +506,7 @@ def test_stream_chat_enforces_four_round_cap_and_mid_loop_fallback(
 
     r = client.post(
         STREAM_URL,
-        json={"messages": [{"role": "user", "content": "Run 4 tool rounds"}]},
+        json={"messages": [{"role": "user", "content": "Check my sites 4 times"}]},
         headers=auth_headers,
     )
     assert r.status_code == 200

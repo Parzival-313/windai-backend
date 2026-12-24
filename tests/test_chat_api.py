@@ -10,6 +10,7 @@ import pytest
 
 from app.api.routers import chat as chat_router
 from app.core.config import get_settings
+from app.services import chat_agents, chat_service
 
 URL = "/api/v1/chat"
 STREAM_URL = "/api/v1/chat/stream"
@@ -311,7 +312,10 @@ def _parse_sse(raw: str) -> list[dict | str]:
     for frame in raw.strip("\n").split("\n\n"):
         assert frame.startswith("data: ")
         payload = frame.removeprefix("data: ")
-        events.append(payload if payload == "[DONE]" else json.loads(payload))
+        event = payload if payload == "[DONE]" else json.loads(payload)
+        # progress frames (type "agent") have their own tests in test_chat_agents.py
+        if event == "[DONE]" or event["type"] != "agent":
+            events.append(event)
     return events
 
 
@@ -341,12 +345,14 @@ def test_stream_sse_thinking_tokens_and_headers(client, auth_headers, fake_async
         {"type": "token", "text": "there!\nnext"},
         "[DONE]",
     ]
+    general_prompt = chat_agents.system_prompt(chat_agents.route_by_rules("hi"))
     call = completions.calls[0]
     assert call["model"] == "openai/gpt-oss-120b"
     assert call["stream"] is True
     assert call["reasoning_effort"] == "low"
     assert call["include_reasoning"] is True
-    assert call["messages"][0] == {"role": "system", "content": chat_router.SYSTEM_PROMPT}
+    assert call["messages"][0] == {"role": "system", "content": general_prompt}
+    assert "tools" not in call  # "hi" goes to the general agent, which has none
     assert call["messages"][1:] == [{"role": "user", "content": "hi"}]
     assert completions.streams[0].closed is True
 
@@ -411,7 +417,7 @@ def test_stream_mid_stream_after_tokens_does_not_fallback_or_mix_answers(
     assert [c["model"] for c in completions.calls] == [chat_router.MODELS[0]]
 
 
-def test_stream_all_models_fail_is_503(client, auth_headers, fake_async_groq):
+def test_stream_all_models_fail_is_an_error_event(client, auth_headers, fake_async_groq):
     fake_async_groq(
         fail={
             chat_router.MODELS[0]: 404,
@@ -420,8 +426,12 @@ def test_stream_all_models_fail_is_503(client, auth_headers, fake_async_groq):
         }
     )
     r = client.post(STREAM_URL, json=BODY, headers=auth_headers)
-    assert r.status_code == 503
-    assert r.json()["error"]["code"] == "CHAT_UNAVAILABLE"
+    # the stream is already open (it reports routing first), so the failure is an event
+    assert r.status_code == 200
+    assert _parse_sse(r.text) == [
+        {"type": "error", "text": chat_service.ALL_MODELS_FAILED_MESSAGE},
+        "[DONE]",
+    ]
 
 
 def test_stream_logs_answering_model_id_only(client, auth_headers, fake_async_groq, caplog):
@@ -448,11 +458,13 @@ def test_stream_logs_answering_model_id_only(client, auth_headers, fake_async_gr
     assert "SECRET_SSE_TEXT" not in all_log_text
 
 
-def test_stream_wrong_key_is_502_without_fallback(client, auth_headers, fake_async_groq):
+def test_stream_wrong_key_is_an_error_event_without_fallback(client, auth_headers, fake_async_groq):
     completions = fake_async_groq(fail={m: 401 for m in chat_router.MODELS})
     r = client.post(STREAM_URL, json=BODY, headers=auth_headers)
-    assert r.status_code == 502
-    assert r.json()["error"]["code"] == "CHAT_UNAVAILABLE"
+    assert r.status_code == 200
+    error, done = _parse_sse(r.text)
+    assert (error["type"], done) == ("error", "[DONE]")
+    assert "Groq error 401" in error["text"]
     assert len(completions.calls) == 1
 
 
@@ -564,8 +576,11 @@ def test_stream_delivers_chunks_incrementally(app, auth_headers, monkeypatch):
             assert start["type"] == "http.response.start"
             assert start["status"] == 200
 
-            # First SSE frame must arrive while the second Groq chunk is still blocked on `gate`.
+            # Thinking must arrive while the second Groq chunk is still blocked on `gate`.
+            # Progress frames come before it.
             first = await asyncio.wait_for(sent.get(), timeout=2.0)
+            while b'"type": "agent"' in first["body"]:
+                first = await asyncio.wait_for(sent.get(), timeout=2.0)
             assert first["type"] == "http.response.body"
             assert first["body"] == b'data: {"type": "thinking", "text": "Step 1"}\n\n'
             assert first.get("more_body", True) is True

@@ -200,10 +200,10 @@ request sequence any remote MCP client sends (initialize → `notifications/init
 docker compose run --rm api pytest
 ```
 
-## 9. Site design update (appended 2026-12-18): 13 tools, six new
+## 9. Site design update (appended 2026-12-18): 14 tools, seven new
 
 The AI site-design feature adds six tools to `http://localhost:8000/mcp`. **The server now lists
-13 tools**: the 7 above plus `suggest_site_locations`, `suggest_site_changes`,
+14 tools**: the 7 above plus `suggest_site_locations`, `check_location` (added 2026-12-24), `suggest_site_changes`,
 `create_best_site`, `create_site_variant`, `merge_sites`, `propose_delete_site`. Earlier sections
 were written for 4 and 7 tools; nothing above was changed.
 
@@ -214,7 +214,7 @@ Rules (the same as the chat assistant, `docs/api/site-design.md`):
 - `propose_delete_site` only proposes, and only for sites the assistant made (a user or sample
   site gives `SITE_PROTECTED`). There is deliberately **no** tool to apply a proposal: the user
   applies it in the AEOLUS app or with `POST /api/v1/site-design/proposals/apply`.
-- `suggest_site_locations` and `suggest_site_changes` are read-only.
+- `suggest_site_locations`, `check_location` and `suggest_site_changes` are read-only.
 
 In Antigravity, ask for example:
 

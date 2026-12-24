@@ -82,7 +82,7 @@ def test_tool_lists_and_read_only_annotations(client, auth_headers, path, names)
 
 def test_existing_mcp_still_has_its_tools(client, auth_headers):  # 7, then 13 (site design)
     r = _rpc(client, "/mcp", auth_headers, "tools/list")
-    assert len(r.json()["result"]["tools"]) == 13
+    assert len(r.json()["result"]["tools"]) == 14
 
 
 # --- lakehouse ---------------------------------------------------------------------------

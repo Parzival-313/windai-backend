@@ -188,10 +188,35 @@ def _site_ref(db: Any, user: User, site_id: str, site_name: str) -> str:
 
 
 def suggest_locations(
-    db: Any, user: User, region: str = "", metric: str = "", turbine_class_id: str = ""
+    db: Any,
+    user: User,
+    region: str = "",
+    metric: str = "",
+    turbine_class_id: str = "",
+    target_mw: float = 0,
+    budget_bdt: float = 0,
+    near: str = "",
+    priority: str = "",
+    max_depth_m: float = 0,
 ) -> dict[str, Any]:
-    args = {"region": region, "metric": metric, "turbine_class_id": turbine_class_id}
+    args = {
+        "region": region,
+        "near": near,
+        "priority": priority,
+        "max_depth_m": max_depth_m,
+        "metric": metric,
+        "turbine_class_id": turbine_class_id,
+        "target_mw": target_mw,
+        "budget_bdt": budget_bdt,
+    }
     return _design(db, user, "suggest_site_locations", {k: v for k, v in args.items() if v})
+
+
+def check_location(
+    db: Any, user: User, near: str = "", lat: float = 0, lon: float = 0
+) -> dict[str, Any]:
+    args = {"near": near} if near else {"lat": lat, "lon": lon}
+    return _design(db, user, "check_location", args)
 
 
 def suggest_site_changes(
@@ -202,9 +227,27 @@ def suggest_site_changes(
 
 
 def create_best_site(
-    db: Any, user: User, region: str = "", turbine_class_id: str = "", count: int = 0
+    db: Any,
+    user: User,
+    region: str = "",
+    turbine_class_id: str = "",
+    count: int = 0,
+    target_mw: float = 0,
+    budget_bdt: float = 0,
+    near: str = "",
+    priority: str = "",
+    max_depth_m: float = 0,
 ) -> dict[str, Any]:
-    args = {"region": region, "turbine_class_id": turbine_class_id, "count": count}
+    args = {
+        "region": region,
+        "near": near,
+        "priority": priority,
+        "max_depth_m": max_depth_m,
+        "turbine_class_id": turbine_class_id,
+        "count": count,
+        "target_mw": target_mw,
+        "budget_bdt": budget_bdt,
+    }
     return _design(db, user, "create_best_site", {k: v for k, v in args.items() if v})
 
 
@@ -252,6 +295,7 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "search_docs": search_docs,
     "simulate_anomalies": simulate_anomalies,
     "suggest_locations": suggest_locations,
+    "check_location": check_location,
     "suggest_site_changes": suggest_site_changes,
     "create_best_site": create_best_site,
     "create_site_variant": create_site_variant,

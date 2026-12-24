@@ -70,7 +70,7 @@ def get_site(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SiteOut:
 @router.get(
     "/{site_id}/resource",
     response_model=SiteResourceOut,
-    summary="Get nearest reference wind resource parameters for a site",
+    summary="Wind resource of a site (study-area grid cell at sea, else the nearest reference)",
     responses={**_401, **_404},
 )
 def get_site_resource(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SiteResourceOut:

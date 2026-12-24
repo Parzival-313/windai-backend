@@ -10,6 +10,7 @@ import asyncio
 import inspect
 import json
 import logging
+import math
 import uuid
 from collections.abc import AsyncIterator, Iterator, Sequence
 from functools import lru_cache
@@ -29,6 +30,7 @@ from app.schemas.docs import DocSearchHitOut
 from app.schemas.ranking import RankMetric
 from app.services import (
     assistant_tools,
+    chat_agents,
     design_tools,
     ml_service,
     rag_service,
@@ -55,6 +57,8 @@ ALL_MODELS_FAILED_MESSAGE = "All AI models are unavailable right now. Try again 
 INTERRUPTED_TEXT_NOTICE = "\n\n[Response interrupted before completion. Please try again.]"
 
 MAX_TOOL_ROUNDS = 4
+# When every model is rate limited, the stream waits (and tells the app) up to this long in total.
+MAX_RATE_LIMIT_WAIT_SECONDS = 30.0
 
 SYSTEM_PROMPT = (
     "You are the assistant inside AEOLUS, a screening-level wind resource and energy "
@@ -274,6 +278,7 @@ def _error_detail_text(exc: groq.APIStatusError) -> str:
 
 
 _MALFORMED_TOOL_CALL = (
+    "model called a tool",
     "tool call validation failed",
     "failed to call a function",
     "tool_use_failed",
@@ -347,9 +352,10 @@ def build_messages(
     *,
     active_site: Site | None = None,
     rag_chunks: Sequence[DocSearchHitOut] | None = None,
+    system_prompt: str = SYSTEM_PROMPT,
 ) -> list[dict[str, Any]]:
     """Build the initial system + conversation messages list for Groq."""
-    parts = [SYSTEM_PROMPT]
+    parts = [system_prompt]
     if active_site is not None:
         lat, lon = site_service.point_lat_lon(active_site.center)
         parts.append(
@@ -566,6 +572,23 @@ def app_event(event_type: str, action: dict[str, Any]) -> str:
     return f"data: {json.dumps({'type': event_type, 'action': action})}\n\n"
 
 
+def agent_event(event: str, **data: Any) -> str:
+    """A progress frame for the app: which agent is chosen, working, or waiting."""
+    return f"data: {json.dumps({'type': 'agent', 'event': event, **data})}\n\n"
+
+
+def _retry_after_seconds(exc: Exception) -> float | None:
+    """Groq's `retry-after` on a 429, so a short per-minute limit can be waited out."""
+    if getattr(exc, "status_code", None) != 429:
+        return None
+    headers = getattr(getattr(exc, "response", None), "headers", None) or {}
+    try:
+        seconds = float(headers.get("retry-after", ""))
+    except ValueError:
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
 def chunk_events(chunk: Any) -> Iterator[str]:
     if chunk.choices:
         delta = chunk.choices[0].delta
@@ -638,6 +661,12 @@ def _accumulate_chunk(
                 entry["arguments"] += fn_args
 
 
+TOOL_ERROR_HINT = (
+    "This call gave no data. Correct the arguments and call again, or tell the user what went "
+    "wrong. Do not give places, figures or coordinates from memory."
+)
+
+
 def _build_tool_messages(
     content_parts: list[str],
     pending_tool_calls: dict[int, dict[str, str]],
@@ -663,7 +692,9 @@ def _build_tool_messages(
         {
             "role": "tool",
             "tool_call_id": call_id,
-            "content": json.dumps(result),
+            "content": json.dumps(
+                {**result, "instruction": TOOL_ERROR_HINT} if "error" in result else result
+            ),
         }
         for call_id, result in tool_results
     ]
@@ -676,14 +707,17 @@ def _completion_kwargs(
     *,
     allow_tools: bool,
     include_reasoning_params: bool,
+    tools: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     kwargs: dict[str, Any] = {
         "model": model,
         "messages": messages,
         "stream": True,
+        "temperature": 0.2,  # answers report tool results: precise beats creative
     }
-    if allow_tools:
-        kwargs["tools"] = CHAT_TOOLS
+    tools = CHAT_TOOLS if tools is None else tools
+    if allow_tools and tools:
+        kwargs["tools"] = tools
         kwargs["tool_choice"] = "auto"
     if include_reasoning_params and model in REASONING_MODELS:
         kwargs["reasoning_effort"] = "low"
@@ -751,6 +785,8 @@ async def _open_async_stream(
     start_model_idx: int,
     failed_models: set[str],
     allow_tools: bool,
+    tools: list[dict[str, Any]],
+    retry_after: dict[str, float],
 ) -> tuple[int, Any, AsyncIterator[Any], Any]:
     for idx in range(start_model_idx, len(models)):
         model = models[idx]
@@ -761,6 +797,7 @@ async def _open_async_stream(
             messages,
             allow_tools=allow_tools,
             include_reasoning_params=True,
+            tools=tools,
         )
         raw_stream = None
         try:
@@ -770,8 +807,11 @@ async def _open_async_stream(
             return idx, first, stream, raw_stream
         except Exception as exc:
             await close_stream(raw_stream)
-            if is_retryable_model_error(exc):
+            if is_retryable_model_error(exc) or is_malformed_tool_call(exc):
                 failed_models.add(model)
+                wait = _retry_after_seconds(exc)
+                if wait is not None:
+                    retry_after[model] = wait
                 logger.warning(
                     "Groq model skipped",
                     extra={
@@ -944,6 +984,11 @@ def _sse_chunk_events(
     return events, answer_started
 
 
+def _docs_context(query: str) -> list[DocSearchHitOut]:
+    with get_sessionmaker()() as db:
+        return list(rag_service.retrieve_chat_context(db, query, limit=rag_service.DEFAULT_TOP_K))
+
+
 async def open_chat_sse_stream(
     db: Session,
     user: User,
@@ -951,133 +996,164 @@ async def open_chat_sse_stream(
     *,
     client: groq.AsyncGroq | None = None,
 ) -> AsyncIterator[str]:
-    """Validate context, open round-0 async Groq stream, and yield SSE frames across tool rounds."""
+    """Check the request, then stream: route to specialists, run their tools, write the answer.
+
+    A bad site id or a missing key still fails with a normal HTTP error. Everything after that
+    happens inside the stream, so the app can show each step while it runs.
+    """
     active_site = _resolve_active_site(db, user, body.site_id)
     groq_client = client if client is not None else get_async_client()
-    rag_chunks = rag_service.retrieve_chat_context(
-        db, _latest_user_query(body), limit=rag_service.DEFAULT_TOP_K
-    )
-    messages = build_messages(body, active_site=active_site, rag_chunks=rag_chunks)
     default_site_id = active_site.id if active_site is not None else None
-
     models = get_models()
-    failed_models: set[str] = set()
-    model_idx, first, stream, raw_stream = await _open_async_stream(
-        groq_client,
-        messages,
-        models=models,
-        start_model_idx=0,
-        failed_models=failed_models,
-        allow_tools=True,
-    )
+    # Built now: the request's DB session may be closed once streaming starts.
+    context = build_messages(body, active_site=active_site, system_prompt="")[0]["content"].strip()
 
     async def gen() -> AsyncIterator[str]:
-        current_model_idx = model_idx
-        current_first = first
-        current_stream = stream
-        current_raw = raw_stream
+        failed_models: set[str] = set()
+        retry_after: dict[str, float] = {}
+        model_idx = 0
+        current_raw: Any = None
         rounds_executed = 0
+        waited = 0.0
+        step = 0
         disconnected = False
         answer_started = False
+        site_changed = False
 
         try:
+            yield agent_event("routing")
+            history = chat_agents.recent_messages(body.messages)
+            plan = await chat_agents.route(groq_client, models, history)
+            yield agent_event(
+                "plan",
+                agents=[{"id": a.id, "label": a.label} for a in plan.agents],
+                routed_by=plan.routed_by,
+            )
+
+            rag_chunks: list[DocSearchHitOut] = []
+            if plan.uses_docs:
+                step += 1
+                yield agent_event(
+                    "step_start", id=step, agent="docs", label="Searching the documentation"
+                )
+                rag_chunks = await asyncio.to_thread(_docs_context, _latest_user_query(body))
+                yield agent_event("step_end", id=step, ok=bool(rag_chunks))
+
+            messages = build_messages(
+                body.model_copy(update={"messages": history, "dashboard": None}),
+                rag_chunks=rag_chunks,
+                system_prompt="\n\n".join(
+                    part for part in (chat_agents.system_prompt(plan), context) if part
+                ),
+            )
+            names = set(plan.tool_names)
+            tools = [t for t in CHAT_TOOLS if t["function"]["name"] in names]
+
             while True:
                 content_parts: list[str] = []
                 pending_tool_calls: dict[int, dict[str, str]] = {}
-                allow_tools = rounds_executed < MAX_TOOL_ROUNDS
                 try:
-                    if current_first is not None:
+                    model_idx, first, stream, current_raw = await _open_async_stream(
+                        groq_client,
+                        messages,
+                        models=models,
+                        start_model_idx=model_idx,
+                        failed_models=failed_models,
+                        allow_tools=rounds_executed < plan.max_rounds,
+                        tools=tools,
+                        retry_after=retry_after,
+                    )
+                except ChatUnavailableError:
+                    wait = min(retry_after.values(), default=None)
+                    if wait is None or waited + wait > MAX_RATE_LIMIT_WAIT_SECONDS:
+                        raise
+                    wait += 0.5  # the limit resets just after the advertised time
+                    waited += wait
+                    yield agent_event("waiting", seconds=math.ceil(wait))
+                    await asyncio.sleep(wait)
+                    failed_models -= set(retry_after)
+                    retry_after.clear()
+                    model_idx = 0
+                    continue
+
+                try:
+                    if first is not None:
                         events, answer_started = _sse_chunk_events(
-                            current_first, content_parts, pending_tool_calls, answer_started
+                            first, content_parts, pending_tool_calls, answer_started
                         )
                         for event in events:
                             yield event
-                    async for chunk in current_stream:
+                    async for chunk in stream:
                         events, answer_started = _sse_chunk_events(
                             chunk, content_parts, pending_tool_calls, answer_started
                         )
                         for event in events:
                             yield event
                 except asyncio.CancelledError:
-                    disconnected = True
                     raise
                 except Exception as exc:
                     bad_tool_call = is_malformed_tool_call(exc)
-                    if bad_tool_call or (not answer_started and is_retryable_model_error(exc)):
-                        await close_stream(current_raw)
-                        current_raw = None
-                        if bad_tool_call and answer_started:
-                            # the next model continues the answer in a new paragraph
-                            yield sse_event("token", "\n\n")
-                        failed_model = models[current_model_idx]
-                        failed_models.add(failed_model)
-                        logger.warning(
-                            "Groq SSE model failed before answer text; trying next model",
-                            extra={
-                                "model": failed_model,
-                                "status_code": getattr(exc, "status_code", None),
-                                "error_type": type(exc).__name__,
-                            },
-                        )
-                        (
-                            current_model_idx,
-                            current_first,
-                            current_stream,
-                            current_raw,
-                        ) = await _open_async_stream(
-                            groq_client,
-                            messages,
-                            models=models,
-                            start_model_idx=current_model_idx,
-                            failed_models=failed_models,
-                            allow_tools=allow_tools,
-                        )
-                        continue
-                    raise
+                    if not bad_tool_call and (answer_started or not is_retryable_model_error(exc)):
+                        raise
+                    if bad_tool_call and answer_started:
+                        # the next model continues the answer in a new paragraph
+                        yield sse_event("token", "\n\n")
+                    failed_models.add(models[model_idx])
+                    logger.warning(
+                        "Groq SSE model failed before answer text; trying next model",
+                        extra={
+                            "model": models[model_idx],
+                            "status_code": getattr(exc, "status_code", None),
+                            "error_type": type(exc).__name__,
+                        },
+                    )
+                    continue
                 finally:
                     await close_stream(current_raw)
+                    current_raw = None
 
-                if not pending_tool_calls or rounds_executed >= MAX_TOOL_ROUNDS:
+                if not pending_tool_calls or rounds_executed >= plan.max_rounds:
                     logger.info(
                         "chat answered",
-                        extra={"model": models[current_model_idx], "endpoint": "chat/stream"},
+                        extra={
+                            "model": models[model_idx],
+                            "endpoint": "chat/stream",
+                            "agents": [a.id for a in plan.agents],
+                            "routed_by": plan.routed_by,
+                        },
                     )
                     break
 
                 tool_results: list[tuple[str, dict[str, Any]]] = []
                 for idx, tc in sorted(pending_tool_calls.items()):
-                    call_id = tc["id"] or f"call_{idx}"
+                    step += 1
+                    yield agent_event(
+                        "step_start",
+                        id=step,
+                        agent=plan.owner_of(tc["name"]).id,
+                        label=chat_agents.TOOL_LABELS.get(tc["name"], "Working"),
+                    )
                     result = await asyncio.to_thread(
                         execute_tool_in_new_session,
                         user,
                         tc["name"],
-                        tc["arguments"],
+                        design_tools.keep_place(
+                            tc["name"], tc["arguments"], _latest_user_query(body)
+                        ),
                         default_site_id=default_site_id,
                     )
-                    model_view, events = assistant_tools.app_events(result)
-                    tool_results.append((call_id, model_view))
-                    for event_type, payload in events:
+                    yield agent_event("step_end", id=step, ok="error" not in result)
+                    model_view, app_frames = assistant_tools.app_events(result)
+                    tool_results.append((tc["id"] or f"call_{idx}", model_view))
+                    for event_type, payload in app_frames:
                         # for the app only (refresh the map, show an Apply card, switch views)
+                        site_changed = site_changed or payload.get("type") == "site_created"
                         yield app_event(event_type, payload)
 
                 messages.extend(
                     _build_tool_messages(content_parts, pending_tool_calls, tool_results)
                 )
                 rounds_executed += 1
-                allow_tools = rounds_executed < MAX_TOOL_ROUNDS
-                (
-                    current_model_idx,
-                    current_first,
-                    current_stream,
-                    current_raw,
-                ) = await _open_async_stream(
-                    groq_client,
-                    messages,
-                    models=models,
-                    start_model_idx=current_model_idx,
-                    failed_models=failed_models,
-                    allow_tools=allow_tools,
-                )
         except asyncio.CancelledError:
             disconnected = True
             raise
@@ -1085,7 +1161,7 @@ async def open_chat_sse_stream(
             logger.warning(
                 "chat SSE stream failed",
                 extra={
-                    "model": models[current_model_idx] if current_model_idx < len(models) else None,
+                    "model": models[model_idx] if model_idx < len(models) else None,
                     "error_type": type(exc).__name__,
                     "error": str(exc)[:300],
                     "answer_started": answer_started,
@@ -1093,7 +1169,11 @@ async def open_chat_sse_stream(
             )
             detail = stream_error_text(exc)
             msg = f"Response interrupted before completion: {detail}" if answer_started else detail
+            if site_changed:
+                msg += " Your new site was already saved, so there is no need to ask again."
             yield sse_event("error", msg)
+        finally:
+            await close_stream(current_raw)
 
         if not disconnected:
             yield "data: [DONE]\n\n"

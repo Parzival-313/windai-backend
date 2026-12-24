@@ -1,0 +1,94 @@
+{
+ "cells": 3615,
+ "step_deg": 0.05,
+ "wind_height_m": 100,
+ "wind_years": "2000-2018",
+ "wind_source": "ERA5 hourly 10 m wind, 0.25 deg, scaled to 100 m with ERA5 100 m / 10 m",
+ "wind_error_pct": 2.0,
+ "wind_error_note": "RMS error of the 10 m to 100 m step at sea, checked on held-out nodes",
+ "depth_source": "GEBCO 2023, 15 arc-seconds",
+ "cyclone_source": "IBTrACS 1980-2026: storms with winds of 64 kt or more passing within 100 km",
+ "border_source": "Bangladesh Gazette, 14 January 2015 (ITLOS 2012, Annex VII award 2014)",
+ "sea_polygon": [
+  [
+   21.6445,
+   89.155556
+  ],
+  [
+   21.445444,
+   89.183111
+  ],
+  [
+   21.129111,
+   89.232361
+  ],
+  [
+   18.265033,
+   89.363211
+  ],
+  [
+   17.876128,
+   90.251294
+  ],
+  [
+   20.058889,
+   91.842167
+  ],
+  [
+   20.218417,
+   92.002111
+  ],
+  [
+   20.444222,
+   92.164083
+  ],
+  [
+   20.379472,
+   92.402528
+  ],
+  [
+   20.436472,
+   92.414556
+  ],
+  [
+   20.554944,
+   92.429444
+  ],
+  [
+   20.59075,
+   92.41625
+  ],
+  [
+   20.620417,
+   92.395083
+  ],
+  [
+   20.664167,
+   92.353194
+  ],
+  [
+   20.679167,
+   92.341389
+  ],
+  [
+   20.704389,
+   92.368667
+  ],
+  [
+   20.9,
+   92.28
+  ],
+  [
+   21.3,
+   92.4
+  ],
+  [
+   23.0,
+   92.4
+  ],
+  [
+   23.0,
+   89.1556
+  ]
+ ]
+}

@@ -6,9 +6,10 @@ Rules (the user's, 2026-12-18):
 - New sites are created at once, marked `origin = "assistant"` (creating harms nothing).
 - Deleting is only a signed proposal, only for an assistant site, applied by the user.
 
-Wind data: every location takes the wind of its nearest reference point (there is no gridded
-wind map), so "the best site in a region" is the best reference point in it. Every number comes
-from the same physics and ML services as the rest of the API.
+Locations: "the best site" is searched over every ~5 km sea cell of Bangladesh's waters
+(`study_grid`): cells that are too deep, too close to a border and so on are ruled out, the rest
+are ranked. The figures of the chosen places come from the same physics and ML services as the
+rest of the API.
 
 Used by the REST router, the chat tools, the agent ToolBox and the MCP server.
 """
@@ -18,9 +19,11 @@ from __future__ import annotations
 import math
 import uuid
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from typing import Any
 
 import jwt
+import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -29,8 +32,10 @@ from app.core.errors import AppError, FieldValidationError
 from app.core.security import JWT_ALGORITHM, JWT_ISSUER
 from app.models.site import Site
 from app.models.user import User
+from app.physics.aep import HOURS_PER_YEAR, STD_AIR_DENSITY
 from app.physics.geo import distance_m
 from app.physics.layout import KEEP_OUT_D, generate_layout
+from app.schemas.advisor import ASSUMPTION_LABEL
 from app.schemas.resource import DEMO_DISCLAIMER
 from app.schemas.site_design import (
     ApplyOut,
@@ -39,11 +44,16 @@ from app.schemas.site_design import (
     DesignMetric,
     DesignResultOut,
     DesignSiteIn,
+    LocationCheckOut,
     MergeIn,
     ProposalOut,
     RegionOut,
+    SearchIn,
+    SearchOut,
     SiteOptionOut,
     SiteSuggestionsOut,
+    SizingOut,
+    SuggestIn,
     SuggestionsOut,
     VariantIn,
     YieldMetricsOut,
@@ -56,20 +66,28 @@ from app.schemas.sites import (
     SiteCreate,
     TurbineIn,
 )
-from app.services import ml_service, resource_service, site_service, turbine_service
+from app.services import (
+    financial_service,
+    ml_service,
+    resource_service,
+    site_service,
+    study_grid,
+    turbine_service,
+)
 
-# Named regions (south, north, west, east). "bay_of_bengal" is Bangladesh's coast and
-# offshore reference points, i.e. every BD point except inland Sirajganj.
+# Named regions (south, north, west, east). The search covers the sea cells inside them.
 REGIONS: dict[str, tuple[str, float, float, float, float]] = {
-    "bay_of_bengal": ("Bay of Bengal coast and offshore (Bangladesh)", 20.0, 23.3, 90.2, 92.7),
-    "chittagong_coast": ("Chittagong to Cox's Bazar coast", 21.2, 23.0, 91.5, 92.2),
-    "southern_tip": ("Teknaf and St. Martin's Island", 20.4, 21.2, 92.0, 92.5),
-    "bangladesh": ("All of Bangladesh", 20.3, 26.7, 88.0, 92.7),
+    "bay_of_bengal": ("Bay of Bengal (all of Bangladesh's sea)", 17.5, 23.0, 89.0, 92.7),
+    "chittagong_coast": ("Sea off Chittagong to Cox's Bazar", 21.2, 23.0, 91.4, 92.2),
+    "southern_tip": ("Sea off Teknaf and St. Martin's Island", 20.3, 21.2, 91.9, 92.5),
+    "bangladesh": ("All of Bangladesh (sea areas)", 17.5, 26.7, 88.0, 92.7),
 }
 DEFAULT_REGION = "bay_of_bengal"
+DEFAULT_COUNT = 20
+WIDEST_SEARCH_KM = 400.0
 MAX_ASSISTANT_SITES = 50  # per user: a runaway tool loop cannot flood the map
 NEARBY_M = 3000.0
-SUGGEST_LOCATION_RADIUS_M = 60_000.0
+SUGGEST_LOCATION_KM = 60.0
 CLOSE_PAIR_D = 2.0  # merged turbines from different sites closer than this many rotor D
 FAR_REFERENCE_M = 25_000.0
 PROPOSAL_TYPE = "site_proposal"
@@ -171,61 +189,348 @@ def _nearby_site_name(sites: list[Site], lat: float, lon: float) -> str | None:
     return None
 
 
-def suggest_locations(
+def _class_counts(
     db: Session,
-    owner: User,
+    class_ids: list[str],
     *,
-    region: str = DEFAULT_REGION,
-    metric: DesignMetric = "physics_cf",
-    model: str | None = None,
-    count: int | None = None,
-    limit: int = 5,
-) -> SuggestionsOut:
-    """Rank the reference points of `region` (best turbine class each, unless `model`)."""
-    reg = _region(region)
-    classes = _class_ids(db, model)
-    refs = [
-        r
-        for r in resource_service.list_reference_sites()
-        if reg.south <= r.lat <= reg.north and reg.west <= r.lon <= reg.east
-    ]
-    if not refs:
-        raise FieldValidationError("region", f"No reference points in '{reg.code}'.", "empty")
-    own = site_service.list_sites(db, owner)
-    scored: list[tuple[float, float, CandidateOut]] = []
-    for ref in refs:
-        n = count or ref.n_turbines
-        best: YieldMetricsOut | None = None
-        for class_id in classes:
-            m = metrics_at(db, ref.lat, ref.lon, class_id, n)
-            if best is None or _score(m, metric) > _score(best, metric):
-                best = m
-        assert best is not None
-        cand = CandidateOut(
-            rank=0,
-            code=ref.code,
-            name=site_service.BD_SITE_NAMES.get(ref.code, ref.name),
-            lat=ref.lat,
-            lon=ref.lon,
-            turbine_class_id=best.turbine_class_id,
-            suggested_count=n,
-            suggested_layout_dir=round(ref.dominant_dir_deg) % 360,
-            metrics=best,
-            existing_site_nearby=_nearby_site_name(own, ref.lat, ref.lon),
+    count: int | None,
+    target_mw: float | None,
+    budget_bdt: float | None,
+    capex_bdt_per_mw: float,
+) -> dict[str, int | None]:
+    """Turbines per class for the targets; classes that cannot meet them are left out.
+
+    A MW target rounds up (at least that capacity), a budget rounds down (never over it).
+    None = no target: the default count is used.
+    """
+    if count is not None and target_mw is not None:
+        raise FieldValidationError(
+            "targetMw", "Give a turbine count or a MW target, not both.", "conflict"
         )
-        scored.append((_score(best, metric), best.physics_cf, cand))
-    scored.sort(key=lambda x: (-x[0], -x[1], x[2].code))
-    candidates = [c for _, _, c in scored[: max(1, min(limit, 10))]]
-    for i, c in enumerate(candidates, start=1):
-        c.rank = i
-    return SuggestionsOut(
-        region=reg, metric=metric, candidates=candidates, disclaimer=DEMO_DISCLAIMER
+    if target_mw is None and budget_bdt is None:
+        return dict.fromkeys(class_ids, count)
+    rated = {c.id: c.rated_kw / 1000.0 for c in turbine_service.list_classes(db)}
+    counts: dict[str, int | None] = {}
+    for class_id in class_ids:
+        turbine_mw = rated[class_id]
+        # The 1e-9 keeps exact multiples (36 MW / 3.6 MW) from rounding the wrong way.
+        affordable = (
+            COUNT_MAX
+            if budget_bdt is None
+            else math.floor(min(budget_bdt / (capex_bdt_per_mw * turbine_mw), COUNT_MAX) + 1e-9)
+        )
+        if target_mw is not None:
+            n = math.ceil(min(target_mw / turbine_mw, COUNT_MAX + 1) - 1e-9)
+        else:
+            n = count or affordable
+        if 1 <= n <= min(affordable, COUNT_MAX):
+            counts[class_id] = n
+    if counts:
+        return counts
+    smallest = min(rated[c] for c in class_ids)
+    largest = max(rated[c] for c in class_ids)
+    if target_mw is not None and target_mw > COUNT_MAX * largest:
+        raise FieldValidationError(
+            "targetMw",
+            f"One site holds at most {COUNT_MAX} turbines ({COUNT_MAX * largest:g} MW).",
+            "too_large",
+        )
+    need_mw = target_mw if target_mw is not None else (count or 1) * smallest
+    raise FieldValidationError(
+        "budgetBdt",
+        f"The budget is too small: about {need_mw * capex_bdt_per_mw:,.0f} BDT or more is needed "
+        f"for {need_mw:g} MW at {capex_bdt_per_mw:,.0f} BDT per MW.",
+        "too_small",
     )
+
+
+def _search_area(
+    db: Session, owner: User, q: SearchIn, blocked: dict[str, np.ndarray]
+) -> tuple[RegionOut, np.ndarray, str | None]:
+    """(area, its cells, note): around a place, a site or a point, else a named region.
+
+    When nothing around the place is suitable and the user set no radius, the search widens to
+    the closest suitable sea and the note says so."""
+    cols = study_grid.load().cols
+    if q.near and (q.lat is not None or q.lon is not None):
+        raise FieldValidationError("near", "Give near or lat/lon, not both.", "conflict")
+    if (q.lat is None) != (q.lon is None):
+        raise FieldValidationError("lat", "Give both lat and lon.", "missing")
+    if q.near:
+        name, lat, lon = _find_near(db, owner, q.near)
+    elif q.lat is not None and q.lon is not None:
+        name, lat, lon = f"{q.lat:g}, {q.lon:g}", q.lat, q.lon
+    else:
+        reg = _region(q.region)
+        inside = (
+            (cols["lat"] >= reg.south)
+            & (cols["lat"] <= reg.north)
+            & (cols["lon"] >= reg.west)
+            & (cols["lon"] <= reg.east)
+        )
+        return reg, inside, None
+    away = study_grid.distance_km(lat, lon)
+    radius, note = q.within_km, None
+    fits = away[~np.any(list(blocked.values()), axis=0)]
+    if (
+        "within_km" not in q.model_fields_set
+        and len(fits)
+        and radius < fits.min() <= WIDEST_SEARCH_KM
+    ):
+        radius = float(math.ceil(fits.min() / 10) * 10 + 20)
+        note = (
+            f"No suitable sea within {q.within_km:g} km of {name}: the closest is about "
+            f"{fits.min():.0f} km away, so the search was widened to {radius:g} km."
+        )
+    area = away <= radius
+    if not area.any():
+        raise FieldValidationError(
+            "near" if q.near else "lat",
+            f"Bangladesh's sea is not within {radius:g} km of {name}. This search covers "
+            "sea sites only; use a larger distance or a coastal place.",
+            "no_sea",
+        )
+    reg = RegionOut(
+        code="near",
+        label=f"Sea within {radius:g} km of {name}",
+        south=float(cols["lat"][area].min()),
+        north=float(cols["lat"][area].max()),
+        west=float(cols["lon"][area].min()),
+        east=float(cols["lon"][area].max()),
+    )
+    return reg, area, note
+
+
+def _find_near(db: Session, owner: User, near: str) -> tuple[str, float, float]:
+    for site in site_service.list_sites(db, owner):
+        if site.name.strip().lower() == near.strip().lower():
+            return site.name, *site_service.point_lat_lon(site.center)
+    place = study_grid.find_place(near)
+    if place is None:
+        raise FieldValidationError(
+            "near",
+            f"Unknown place '{near}'. Give lat/lon, one of your sites, or one of: "
+            f"{', '.join([*study_grid.PLACES, *study_grid.INLAND])}.",
+            "unknown_place",
+        )
+    return place
+
+
+@lru_cache(maxsize=1)
+def _cell_density() -> np.ndarray:
+    """Air density per cell, from the nearest reference point (as in resource_service)."""
+    refs = resource_service.list_reference_sites()
+    nearest = np.argmin([study_grid.distance_km(r.lat, r.lon) for r in refs], axis=0)
+    return np.array([r.air_density for r in refs])[nearest]
+
+
+def _score_cells(
+    db: Session, metric: DesignMetric, counts: dict[str, int]
+) -> tuple[np.ndarray, list[str], np.ndarray]:
+    """(best score per cell, class ids, index of the best class per cell)."""
+    mean_ws = study_grid.load().cols["mean_ws_ms"]
+    model = ml_service.load_ml_correction()
+    factor = np.exp(model.intercept + model.coefficient * mean_ws)
+    scores, capacity = [], []
+    for class_id, n in counts.items():
+        cls = turbine_service.get_class(db, class_id)
+        cf = study_grid.capacity_factors(cls, STD_AIR_DENSITY) * _cell_density() / STD_AIR_DENSITY
+        capacity.append(cf)
+        if metric == "corrected_cf":
+            scores.append(np.minimum(1.0, cf * factor))
+        elif metric == "physics_aep_mwh":
+            scores.append(cf * n * cls.rated_kw * HOURS_PER_YEAR / 1000.0)
+        else:
+            scores.append(cf)
+    best = np.argmax(scores, axis=0)
+    score = mean_ws if metric == "mean_ws_ms" else np.max(scores, axis=0)
+    return score, list(counts), best
+
+
+HOW_RANKED: dict[str, str] = {
+    "balanced": "Places within 5 % of the best energy count as equal; the one nearest the coast "
+    "comes first (shorter cable, easier access).",
+    "energy": "Highest energy only.",
+    "near_shore": "Among places within 15 % of the best energy, nearest the coast first.",
+    "shallow": "Among places within 15 % of the best energy, shallowest first.",
+    "fewer_cyclones": "Among places within 15 % of the best energy, fewest past cyclones first.",
+}
+
+
+def _no_match(
+    region: RegionOut, area: np.ndarray, blocked: dict[str, np.ndarray]
+) -> FieldValidationError:
+    """Says which single limit, if dropped, would open places up."""
+    opens = {}
+    for reason in blocked:
+        rest = [m for r, m in blocked.items() if r != reason]
+        opens[reason] = int((area & ~np.any(rest, axis=0)).sum())
+    useful = [f"'{r}' ({n} cells)" for r, n in sorted(opens.items(), key=lambda x: -x[1]) if n]
+    hint = (
+        f"Dropping one of these limits would open places: {', '.join(useful)}."
+        if useful
+        else "No single limit is the cause: try a wider area."
+    )
+    return FieldValidationError(
+        "region",
+        f"No suitable place in: {region.label} ({int(area.sum())} sea cells checked). {hint}",
+        "no_match",
+    )
+
+
+def _best_reference(db: Session, class_id: str) -> tuple[str, float]:
+    best = max(
+        (metrics_at(db, r.lat, r.lon, class_id, 1).physics_cf, r.code)
+        for r in resource_service.list_reference_sites(state="BD")
+    )
+    return site_service.BD_SITE_NAMES.get(best[1], best[1]), best[0]
+
+
+def suggest_locations(db: Session, owner: User, q: SuggestIn) -> SuggestionsOut:
+    """The best places in an area of the sea, far enough apart to be real alternatives.
+
+    With only a budget, plant sizes differ, so the default metric is annual energy.
+    """
+    if q.max_coast_km is not None and q.max_coast_km <= q.min_coast_km:
+        raise FieldValidationError(
+            "maxCoastKm", "The largest coast distance must exceed the smallest.", "conflict"
+        )
+    blocked = study_grid.blockers(
+        max_depth_m=q.max_depth_m,
+        min_coast_km=q.min_coast_km,
+        max_coast_km=q.max_coast_km,
+        min_depth_m=q.min_depth_m,
+    )
+    region, area, widened = _search_area(db, owner, q, blocked)
+    if q.max_depth_m <= q.min_depth_m:
+        raise FieldValidationError(
+            "maxDepthM", "The largest depth must exceed the smallest.", "conflict"
+        )
+    metric = q.metric
+    if metric is None:
+        only_budget = q.budget_bdt is not None and q.target_mw is None and q.count is None
+        metric = "physics_aep_mwh" if only_budget else "physics_cf"
+    capex = q.capex_bdt_per_mw or financial_service.load_default_assumptions().capex_bdt_per_mw
+    class_counts = _class_counts(
+        db,
+        _class_ids(db, q.model),
+        count=q.count,
+        target_mw=q.target_mw,
+        budget_bdt=q.budget_bdt,
+        capex_bdt_per_mw=capex,
+    )
+    counts = {c: n or DEFAULT_COUNT for c, n in class_counts.items()}
+    sizing = None
+    if q.target_mw is not None or q.budget_bdt is not None:
+        sizing = SizingOut(
+            target_mw=q.target_mw,
+            budget_bdt=q.budget_bdt,
+            capex_bdt_per_mw=capex,
+            capex_label="given by the user" if q.capex_bdt_per_mw else ASSUMPTION_LABEL,
+        )
+    scores, class_ids, best_class = _score_cells(db, metric, counts)
+    found = study_grid.find_cells(scores, area, blocked, priority=q.priority, limit=q.limit)
+    if not found.cells:
+        raise _no_match(region, area, blocked)
+    own = site_service.list_sites(db, owner)
+    candidates = []
+    for rank, i in enumerate(found.cells, start=1):
+        cell = study_grid.load().row(i)
+        lat, lon = cell["lat"], cell["lon"]
+        class_id = class_ids[best_class[i]]
+        cls = turbine_service.get_class(db, class_id)
+        m = metrics_at(db, lat, lon, class_id, counts[class_id])
+        candidates.append(
+            CandidateOut(
+                rank=rank,
+                code=m.matched_reference,
+                name=study_grid.describe(lat, lon),
+                lat=lat,
+                lon=lon,
+                turbine_class_id=class_id,
+                turbine=f"{cls.rated_kw / 1000:g} MW, {cls.rotor_d_m:g} m rotor",
+                suggested_count=counts[class_id],
+                suggested_layout_dir=round(cell["dir_deg"]) % 360,
+                metrics=m,
+                depth_m=cell["depth_m"],
+                coast_km=cell["coast_km"],
+                cyclones=int(cell["cyclones"]),
+                notes=list(study_grid.problems_at(lat, lon)),
+                estimated_capex_bdt=round(m.installed_capacity_mw * capex) if sizing else None,
+                existing_site_nearby=_nearby_site_name(own, lat, lon),
+            )
+        )
+    ref_name, ref_cf = _best_reference(db, candidates[0].turbine_class_id)
+    return SuggestionsOut(
+        region=region,
+        metric=metric,
+        search=SearchOut(
+            cells_searched=found.searched,
+            cells_suitable=found.suitable,
+            excluded=found.excluded,
+            priority=q.priority,
+            strongest_wind_ms=float(study_grid.load().cols["mean_ws_ms"][area].max()),
+            how_ranked=HOW_RANKED[q.priority],
+            widened=widened,
+            best_reference=ref_name,
+            best_reference_cf=ref_cf,
+        ),
+        candidates=candidates,
+        sizing=sizing,
+        disclaimer=DEMO_DISCLAIMER,
+    )
+
+
+def check_location(
+    db: Session, owner: User, *, near: str | None, lat: float | None, lon: float | None
+) -> LocationCheckOut:
+    """Is this point a good place? Depth, distance, cautions, yield and how it compares."""
+    if near:
+        place, lat, lon = _find_near(db, owner, near)
+    elif lat is None or lon is None:
+        raise FieldValidationError("lat", "Give a place name, or both lat and lon.", "missing")
+    else:
+        place = study_grid.describe(lat, lon)
+    problems = list(study_grid.problems_at(lat, lon))
+    cell = study_grid.cell_at(lat, lon)
+    out = LocationCheckOut(
+        lat=lat,
+        lon=lon,
+        place=place,
+        at_sea=cell is not None,
+        problems=problems,
+        disclaimer=DEMO_DISCLAIMER,
+    )
+    if not study_grid.in_bangladesh(lat, lon) or study_grid.SUNDARBANS_WARNING in problems:
+        return out  # no yield figures for a place that is not an option
+    options = [metrics_at(db, lat, lon, c, DEFAULT_COUNT) for c in _class_ids(db, None)]
+    out.metrics = max(options, key=lambda m: m.physics_cf)
+    if cell is None:
+        ref, dist = resource_service.find_nearest_reference(lat, lon)
+        out.problems.append(
+            f"On land or at the shoreline: uses the wind of the reference point {ref.name}, "
+            f"{dist / 1000:.0f} km away, and land use is not checked."
+        )
+        return out
+    out.depth_m, out.coast_km = cell["depth_m"], cell["coast_km"]
+    out.cyclones = int(cell["cyclones"])
+    scores, _, _ = _score_cells(
+        db, "physics_cf", dict.fromkeys(_class_ids(db, None), DEFAULT_COUNT)
+    )
+    defaults = SuggestIn()
+    blocked = study_grid.blockers(
+        max_depth_m=defaults.max_depth_m, min_coast_km=defaults.min_coast_km, max_coast_km=None
+    )
+    suitable = scores[~np.any(list(blocked.values()), axis=0)]
+    out.better_than_pct_of_suitable_cells = round(
+        float((suitable < out.metrics.physics_cf).mean() * 100), 1
+    )
+    return out
 
 
 def suggest_site_changes(db: Session, owner: User, site_id: uuid.UUID) -> SiteSuggestionsOut:
     """Options for an existing site (nothing is changed): other turbine classes at the same
-    place, and better reference points within 60 km with the same class and turbine count."""
+    place, and better sea locations within 60 km with the same class and turbine count."""
     site = site_service.get_site(db, owner, site_id)
     current = metrics_of(db, site)
     lat, lon = site_service.point_lat_lon(site.center)
@@ -243,24 +548,32 @@ def suggest_site_changes(db: Session, owner: User, site_id: uuid.UUID) -> SiteSu
                 physics_aep_change_pct=_pct(m.physics_aep_mwh, current.physics_aep_mwh),
             )
         )
-    for ref in resource_service.list_reference_sites():
-        if ref.code == current.matched_reference:
-            continue
-        d = distance_m(lat, lon, ref.lat, ref.lon)
-        if d > SUGGEST_LOCATION_RADIUS_M:
-            continue
-        m = metrics_at(db, ref.lat, ref.lon, current.turbine_class_id, n)
+    nearby = study_grid.distance_km(lat, lon) <= SUGGEST_LOCATION_KM
+    defaults = SuggestIn()
+    found = study_grid.find_cells(
+        _score_cells(db, "physics_cf", {current.turbine_class_id: n})[0],
+        nearby,
+        study_grid.blockers(
+            max_depth_m=defaults.max_depth_m, min_coast_km=defaults.min_coast_km, max_coast_km=None
+        ),
+        limit=2,
+        spacing_km=15,
+    )
+    for i in found.cells:
+        cell = study_grid.load().row(i)
+        m = metrics_at(db, cell["lat"], cell["lon"], current.turbine_class_id, n)
         if m.physics_cf <= current.physics_cf:
             continue
         options.append(
             SiteOptionOut(
                 kind="location",
-                label=f"Move to {site_service.BD_SITE_NAMES.get(ref.code, ref.name)}",
+                label=f"Move to sea, {study_grid.describe(cell['lat'], cell['lon'])} "
+                f"({cell['depth_m']:.0f} m deep)",
                 metrics=m,
                 physics_aep_change_pct=_pct(m.physics_aep_mwh, current.physics_aep_mwh),
-                lat=ref.lat,
-                lon=ref.lon,
-                distance_km=round(d / 1000.0, 1),
+                lat=cell["lat"],
+                lon=cell["lon"],
+                distance_km=round(distance_m(lat, lon, cell["lat"], cell["lon"]) / 1000.0, 1),
             )
         )
     options.sort(key=lambda o: -(o.physics_aep_change_pct or 0.0))
@@ -339,9 +652,10 @@ def _create(
 ) -> tuple[Site, list[str]]:
     _check_limit(db, owner)
     cls = site_service._turbine_class(db, model)
-    ref, dist = resource_service.find_nearest_reference(lat, lon)
-    direction = round(ref.dominant_dir_deg) % 360 if layout_dir is None else layout_dir
-    warnings: list[str] = []
+    wind = resource_service.get_resource_for_coords(lat, lon, site_id=uuid.uuid4())
+    ref, dist = wind.matched_reference, wind.matched_reference.distance_m
+    direction = round(wind.dominant_dir_deg) % 360 if layout_dir is None else layout_dir
+    warnings = list(study_grid.problems_at(lat, lon))
     if radius is None:
         radius, placed = _fit_radius(lat, lon, count, cls.rotor_d_m, direction, 1000)
         if placed < count:
@@ -400,13 +714,12 @@ def _result(
 
 
 def create_design_site(db: Session, owner: User, data: DesignSiteIn) -> DesignResultOut:
-    ref, _ = resource_service.find_nearest_reference(data.lat, data.lon)
-    ref_name = site_service.BD_SITE_NAMES.get(ref.code, ref.name)
-    note = data.note or f"Created by the assistant near {ref_name}."
+    place = study_grid.describe(data.lat, data.lon)
+    note = data.note or f"Created by the assistant: {place}."
     site, warnings = _create(
         db,
         owner,
-        name=data.name or f"AI {ref_name} {data.model}",
+        name=data.name or f"AI {place} {data.model}",
         lat=data.lat,
         lon=data.lon,
         model=data.model,
@@ -419,22 +732,26 @@ def create_design_site(db: Session, owner: User, data: DesignSiteIn) -> DesignRe
 
 
 def create_best_site(db: Session, owner: User, data: BestSiteIn) -> DesignResultOut:
-    ranking = suggest_locations(
-        db,
-        owner,
-        region=data.region,
-        metric=data.metric,
-        model=data.model,
-        count=data.count,
-        limit=3,
-    )
+    ranking = suggest_locations(db, owner, data)
     top = ranking.candidates[0]
     runner = ranking.candidates[1] if len(ranking.candidates) > 1 else None
     note = (
-        f"Best of the reference points in {ranking.region.label} by {data.metric} "
-        f"({_score(top.metrics, data.metric)}) with {top.turbine_class_id} turbines"
-        + (f"; runner-up {runner.name} ({_score(runner.metrics, data.metric)})." if runner else ".")
+        f"Best of {ranking.search.cells_suitable} suitable sea cells "
+        f"({ranking.search.cells_searched} checked) in: {ranking.region.label}. "
+        f"{top.depth_m:.0f} m deep, {top.coast_km:.0f} km from the coast, {top.turbine_class_id} "
+        f"turbines, {ranking.metric} {_score(top.metrics, ranking.metric):g}"
+        + (
+            f"; runner-up {runner.name} ({_score(runner.metrics, ranking.metric):g})."
+            if runner
+            else "."
+        )
     )
+    if ranking.sizing:
+        note += (
+            f" Sized to {top.suggested_count} turbines, {top.metrics.installed_capacity_mw:g} MW, "
+            f"build cost about {top.estimated_capex_bdt:,.0f} BDT at "
+            f"{ranking.sizing.capex_bdt_per_mw:,.0f} BDT per MW ({ranking.sizing.capex_label})."
+        )
     site, warnings = _create(
         db,
         owner,
@@ -447,6 +764,8 @@ def create_best_site(db: Session, owner: User, data: BestSiteIn) -> DesignResult
         layout_dir=top.suggested_layout_dir,
         note=note,
     )
+    if ranking.search.widened:
+        warnings.insert(0, ranking.search.widened)
     return _result(db, "created", site, warnings, note)
 
 

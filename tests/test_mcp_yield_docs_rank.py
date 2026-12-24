@@ -109,7 +109,7 @@ def fake_embedder(monkeypatch):
 
 def test_server_lists_all_tools(client, auth_headers):
     tools = {t["name"]: t for t in _rpc(client, auth_headers, "tools/list")["tools"]}
-    assert len(tools) == 13
+    assert len(tools) == 14
     assert set(tools) == EXPECTED_TOOLS
     assert set(tools) >= NEW_TOOLS
     for tool in tools.values():
@@ -437,7 +437,7 @@ def test_new_tools_without_valid_token_are_401(client, admin_user, tool, authori
 
 SB1_REQUESTS = {
     # name: (JSON-RPC id, tool, arguments)
-    "MCP - List Tools - 13 Tools": (29, None, None),
+    "MCP - List Tools - 14 Tools": (29, None, None),
     "MCP - Call estimate_yield - Cox's Bazar": (
         30,
         "estimate_yield",
@@ -548,9 +548,9 @@ def test_postman_sb1_success_scripts_compare_with_rest():
 
 @needs_docs
 def test_postman_sb1_tool_list_request_expects_all_tools():
-    # was 7 tools (SB1); 13 since the site-design tools (2026-12-18)
+    # was 7 tools (SB1); 14 since check_location (2026-12-24)
     reqs = {r["name"]: r for r in _shadman_folder()}
-    js = _js(reqs["MCP - List Tools - 13 Tools"], "test")
+    js = _js(reqs["MCP - List Tools - 14 Tools"], "test")
     assert f"lengthOf({len(EXPECTED_TOOLS)})" in js
     for name in EXPECTED_TOOLS:
         assert f"'{name}'" in js, name

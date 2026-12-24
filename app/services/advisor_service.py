@@ -490,7 +490,7 @@ def _technical_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
                     "technical.resource",
                     "service",
                     "completed",
-                    f"Matched nearest reference '{resource.matched_reference.name}' "
+                    f"Matched wind data '{resource.matched_reference.name}' "
                     f"(mean {resource.mean_ws_ms} m/s).",
                     _elapsed_ms(t_res),
                 )

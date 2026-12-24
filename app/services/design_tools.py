@@ -1,12 +1,13 @@
 """Site-design tools shared by the chat assistant, the agent ToolBox and the MCP server.
 
 `execute(...)` returns what the MODEL sees (compact: no turbine lists) and, for a change, a
-`site_action` entry for the APP (the full site, or the delete proposal). Callers remove
-`site_action` before the result goes back to the model (`split_action`).
+`site_action` entry for the APP (the full site, the delete proposal, or places to show on the
+map). Callers remove `site_action` before the result goes back to the model (`split_action`).
 """
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
@@ -21,9 +22,11 @@ from app.schemas.site_design import (
     DesignResultOut,
     DesignSiteIn,
     MergeIn,
+    SuggestIn,
     VariantIn,
 )
 from app.services import site_design_service as design
+from app.services import study_grid
 
 ACTION_KEY = "site_action"
 
@@ -35,12 +38,37 @@ RULES = (
     "sample sites are never changed.\n"
     "- To delete, call propose_delete_site; it works only for sites the assistant created, and "
     "the user must click Apply. Never say a site is deleted before that.\n"
-    "- 'Best site in <area>' means the best AEOLUS reference point there: every location uses "
-    "the wind of its nearest reference point (no gridded wind map). Say so briefly.\n"
+    "- suggest_site_locations and create_best_site search every ~5 km sea cell of Bangladesh's "
+    "waters (wind, depth, distance to coast and borders, cyclones); they are not limited to "
+    "saved sites. Turn the user's wishes into arguments: near a place -> near; cheap to connect "
+    "-> priority near_shore; storm safety -> fewer_cyclones; most energy or strongest wind "
+    "-> energy; floating turbines -> min_depth_m 50 and max_depth_m 1000; deep water allowed -> "
+    "max_depth_m 1000. For one place or coordinate "
+    "('is X good?') use check_location; to compare "
+    "places, call suggest_site_locations once per place. For a town not in `near`, give its "
+    "lat/lon. "
+    "Pass every wish the user states (place, MW, budget, depth, distance from shore) as an "
+    "argument, and leave out the ones they did not mention.\n"
+    "- Every place, coordinate, distance, depth and wind speed you write must be copied from a "
+    "tool result of this conversation. The distance in a place's name is to that town; "
+    "coast_km is the distance to the coast. If search.widened is set, say so first.\n"
+    "- Say why the top place wins (energy, depth, distance, storms), name one or two "
+    "alternatives with their trade-off, and say in one line how many cells were checked and "
+    "what was not checked (data_note). Quote coordinates. If nothing fits, pass on which limit "
+    "to relax and offer to search again; never make up a place. The search covers the sea "
+    "only: for land, check_location gives a rough figure.\n"
+    "- When the user asks you to create a site, create it with a tool; never tell them to add it "
+    "by hand. With no place given, use create_best_site with its defaults.\n"
+    "- For a capacity ('60 MW') or a budget, pass target_mw or budget_bdt to "
+    "suggest_site_locations or create_best_site; never work out the turbine count or cost "
+    "yourself. A question ('best site for 60 MW?') gets suggest_site_locations and an offer to "
+    "create it. budget_bdt is in BDT (1 lakh = 100,000; 1 crore = 10,000,000). For another "
+    "currency, ask for the amount in BDT; never invent an exchange rate. Say that the build "
+    "cost per MW is an illustrative assumption unless the user gave it.\n"
     "- Before creating, if the request is vague, you may first call suggest_site_locations. "
     "After creating, report the new site's name, turbine class, count, and its physics "
     "(conservative) and ML (upper-range) yield, plus any warnings. State turbine specs (rated "
-    "power, rotor, hub height) only from list_turbine_classes results."
+    "power, rotor, hub height) only from tool results."
 )
 
 _SITE = {"type": "string", "description": "A site's id (UUID) or exact name."}
@@ -49,12 +77,54 @@ _COUNT = {"type": "integer", "minimum": 1, "maximum": 80, "description": "Number
 _METRIC = {
     "type": "string",
     "enum": ["physics_cf", "corrected_cf", "mean_ws_ms", "physics_aep_mwh"],
-    "description": "What 'best' means (default physics_cf, the conservative capacity factor).",
+    "description": "What 'best' means. Omit for the default: physics_cf (the conservative "
+    "capacity factor), or physics_aep_mwh when only a budget is given.",
+}
+_TARGETS = {
+    "target_mw": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "Installed capacity wanted, in MW. The turbine count is worked out; do "
+        "not also give count.",
+    },
+    "budget_bdt": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "Most the build may cost, in BDT.",
+    },
+    "capex_bdt_per_mw": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "Build cost per MW in BDT, only if the user gave one.",
+    },
 }
 _REGION = {
     "type": "string",
     "enum": list(design.REGIONS),
     "description": "Region (default bay_of_bengal).",
+}
+_SEARCH = {
+    "region": _REGION,
+    "near": {
+        "type": "string",
+        "description": "Search around this place instead of a region: a site of the user or one "
+        f"of {', '.join([*study_grid.PLACES, *study_grid.INLAND])}.",
+    },
+    "lat": {"type": "number", "description": "Search around this point (with lon)."},
+    "lon": {"type": "number"},
+    "within_km": {"type": "number", "description": "Radius around near or lat/lon (60)."},
+    "priority": {
+        "type": "string",
+        "enum": list(study_grid.TOLERANCE),
+        "description": "Only if the user says what matters most; omit for balanced.",
+    },
+    "max_depth_m": {
+        "type": "number",
+        "description": "Deepest sea allowed, 10-1000 (50 = fixed foundations; more = floating).",
+    },
+    "min_depth_m": {"type": "number", "description": "Shallowest sea allowed (5)."},
+    "min_coast_km": {"type": "number", "description": "Least distance from the coast (5)."},
+    "max_coast_km": {"type": "number", "description": "Most distance from the coast."},
 }
 _NAME = {"type": "string", "description": "Optional name for the new site (max 48 chars)."}
 _NOTE = {"type": "string", "description": "One sentence: why this site was made."}
@@ -74,9 +144,28 @@ def _fn(name: str, description: str, properties: dict, required: list[str]) -> d
 TOOLS: list[dict[str, Any]] = [
     _fn(
         "suggest_site_locations",
-        "Rank candidate locations (reference points) in a region for a new wind site, with "
-        "their best turbine class and yield. Saves nothing.",
-        {"region": _REGION, "metric": _METRIC, "turbine_class_id": _MODEL, "count": _COUNT},
+        "Search Bangladesh's sea for the best places for a new wind site, with depth, distance "
+        "to the coast, past cyclones, best turbine class and yield; optionally near a place, for "
+        "a MW target or a budget. Shows them on the map. Saves nothing.",
+        {
+            **_SEARCH,
+            "metric": _METRIC,
+            "turbine_class_id": _MODEL,
+            "count": _COUNT,
+            **_TARGETS,
+        },
+        [],
+    ),
+    _fn(
+        "check_location",
+        "Check one place or coordinate: sea depth, distance to the coast, cautions (borders, "
+        "protected forest, too deep), yield, and how it compares with the rest of the sea. "
+        "Saves nothing.",
+        {
+            "near": {"type": "string", "description": "Name of a coastal place or a saved site."},
+            "lat": {"type": "number"},
+            "lon": {"type": "number"},
+        },
         [],
     ),
     _fn(
@@ -88,13 +177,15 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _fn(
         "create_best_site",
-        "Create a NEW site at the best reference point of a region (e.g. 'create the best site "
-        "in the Bay of Bengal'). Picks the turbine class too unless given.",
+        "Search the sea and create a NEW site at the best place (e.g. 'create the best site "
+        "in the Bay of Bengal', 'create a 60 MW site', 'create the best site for 5 billion "
+        "BDT'). Picks the turbine class too unless given.",
         {
-            "region": _REGION,
+            **_SEARCH,
             "metric": _METRIC,
             "turbine_class_id": _MODEL,
             "count": _COUNT,
+            **_TARGETS,
             "name": _NAME,
         },
         [],
@@ -188,8 +279,49 @@ def _pick(args: dict[str, Any], **mapping: str) -> dict[str, Any]:
     return {field: args[arg] for field, arg in mapping.items() if args.get(arg) not in (None, "")}
 
 
+# Not useful for an answer; leaving them out saves tokens (the free tier limits them per minute).
+_FOR_THE_APP = {
+    "code",
+    "suggested_layout_dir",
+    "matched_reference",
+    "south",
+    "north",
+    "west",
+    "east",
+}
+
+
+def _short(value: Any, *, drop: frozenset[str] | set[str] = frozenset()) -> Any:
+    """`value` without empty entries and the `drop` keys, at every level."""
+    if isinstance(value, list):
+        return [_short(v, drop=drop) for v in value]
+    if isinstance(value, dict):
+        return {
+            k: _short(v, drop=drop)
+            for k, v in value.items()
+            if v not in (None, [], "") and k not in drop
+        }
+    return value
+
+
+def _best_site_args(args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("near"):  # models often add the place's coordinates as well
+        args = {k: v for k, v in args.items() if k not in ("lat", "lon")}
+    return _pick(
+        args,
+        **{name: name for name in _SEARCH},
+        metric="metric",
+        model="turbine_class_id",
+        count="count",
+        target_mw="target_mw",
+        budget_bdt="budget_bdt",
+        capex_bdt_per_mw="capex_bdt_per_mw",
+    )
+
+
 def _compact_result(res: DesignResultOut) -> dict[str, Any]:
     s = res.site
+    cell = study_grid.cell_at(s.lat, s.lon)
     return {
         "action": res.action,
         "site": {
@@ -209,6 +341,7 @@ def _compact_result(res: DesignResultOut) -> dict[str, Any]:
         "warnings": res.warnings,
         "note": res.note,
         "disclaimer": res.disclaimer,
+        **({"sea": {k: cell[k] for k in ("depth_m", "coast_km", "cyclones")}} if cell else {}),
     }
 
 
@@ -224,6 +357,27 @@ def _created(res: DesignResultOut) -> dict[str, Any]:
     return out
 
 
+def keep_place(name: str, raw_args: str, question: str) -> str:
+    """Puts back the place the user named when the model left it out of a search."""
+    if name not in ("suggest_site_locations", "create_best_site"):
+        return raw_args
+    place = study_grid.place_in(question)
+    try:
+        args = json.loads(raw_args or "{}")
+    except ValueError:
+        return raw_args  # reported to the model by the tool runner
+    if place is None or not isinstance(args, dict):
+        return raw_args
+    if any(args.get(k) for k in ("near", "lat", "lon")) or args.get("region") not in (
+        None,
+        "",
+        design.DEFAULT_REGION,
+        "bangladesh",
+    ):
+        return raw_args
+    return json.dumps({**args, "near": place})
+
+
 def execute(
     db: Session,
     owner: User,
@@ -235,29 +389,31 @@ def execute(
     """Run one design tool for `owner`. Errors come back as {"error", "message"}."""
     try:
         if name == "suggest_site_locations":
-            return design.suggest_locations(
-                db,
-                owner,
-                region=args.get("region") or design.DEFAULT_REGION,
-                metric=args.get("metric") or "physics_cf",
-                model=args.get("turbine_class_id") or None,
-                count=args.get("count") or None,
-                limit=5,
+            res = design.suggest_locations(db, owner, SuggestIn(**_best_site_args(args)))
+            out = _short(res.model_dump(mode="json"), drop=_FOR_THE_APP)
+            for c in out["candidates"]:
+                del c["metrics"]["turbine_class_id"]  # also on the candidate itself
+            out[ACTION_KEY] = {
+                "type": "candidates",
+                "region": res.region.label,
+                "candidates": [c.model_dump(mode="json", by_alias=True) for c in res.candidates],
+            }
+            return out
+        if name == "check_location":
+            near = args.get("near") or None
+            query = (  # checks types and ranges
+                SuggestIn(near=near)
+                if near
+                else SuggestIn(lat=args.get("lat"), lon=args.get("lon"))
+            )
+            return design.check_location(
+                db, owner, near=query.near, lat=query.lat, lon=query.lon
             ).model_dump(mode="json")
         if name == "suggest_site_changes":
             sid = _site_id(db, owner, args.get("site"), default_site_id)
             return design.suggest_site_changes(db, owner, sid).model_dump(mode="json")
         if name == "create_best_site":
-            body = BestSiteIn(
-                **_pick(
-                    args,
-                    region="region",
-                    metric="metric",
-                    model="turbine_class_id",
-                    count="count",
-                    name="name",
-                )
-            )
+            body = BestSiteIn(**_best_site_args(args), **_pick(args, name="name"))
             return _created(design.create_best_site(db, owner, body))
         if name == "create_site":
             body = DesignSiteIn(

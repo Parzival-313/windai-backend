@@ -16,10 +16,11 @@ from app.physics.geo import distance_m
 from app.schemas.resource import (
     DEMO_DISCLAIMER,
     MatchedReferenceOut,
+    QuarterlyMeanWs,
     ReferenceSiteOut,
     SiteResourceOut,
 )
-from app.services import site_service
+from app.services import site_service, study_grid
 
 REFERENCE_SITES_PATH = Path(__file__).resolve().parents[1] / "data" / "reference_sites.json"
 
@@ -56,9 +57,32 @@ def find_nearest_reference(lat: float, lon: float) -> tuple[ReferenceSiteOut, fl
     return nearest, round(min_dist, 1)
 
 
+# Closer than this to a reference point, the point's own values are used, even at sea.
+REFERENCE_RADIUS_M = 5_000.0
+
+
 def get_resource_for_coords(lat: float, lon: float, *, site_id: uuid.UUID) -> SiteResourceOut:
-    """Build a SiteResourceOut by matching (lat, lon) to the nearest reference row."""
+    """The wind at (lat, lon): the study-area grid cell at sea, else the nearest reference."""
     ref, dist_m = find_nearest_reference(lat, lon)
+    cell = study_grid.cell_at(lat, lon) if dist_m > REFERENCE_RADIUS_M else None
+    if cell is not None:
+        return SiteResourceOut(
+            site_id=site_id,
+            matched_reference=MatchedReferenceOut(
+                code=f"grid_{cell['lat']:.3f}_{cell['lon']:.3f}",
+                name=f"Study-area grid, {study_grid.describe(cell['lat'], cell['lon'])}",
+                state="BD",
+                distance_m=round(distance_m(lat, lon, cell["lat"], cell["lon"]), 1),
+            ),
+            weibull_a=cell["weibull_a"],
+            weibull_k=cell["weibull_k"],
+            mean_ws_ms=cell["mean_ws_ms"],
+            dominant_dir_deg=cell["dir_deg"],
+            quarterly_mean_ws=QuarterlyMeanWs(**{f"q{q}": cell[f"q{q}_ms"] for q in range(1, 5)}),
+            monthly_std_ms=cell["monthly_std_ms"],
+            air_density=ref.air_density,  # varies by under 1 % between the BD reference points
+            disclaimer=DEMO_DISCLAIMER,
+        )
     return SiteResourceOut(
         site_id=site_id,
         matched_reference=MatchedReferenceOut(

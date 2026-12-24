@@ -55,11 +55,11 @@ def test_suggestions_rank_the_region_and_save_nothing(client, auth_headers, seed
     assert r.status_code == 200, r.text
     body = r.json()
     codes = [c["code"] for c in body["candidates"]]
-    assert "sirajganj" not in codes  # inland, not in the Bay of Bengal region
-    cfs = [c["metrics"]["physicsCf"] for c in body["candidates"]]
-    assert cfs == sorted(cfs, reverse=True)
-    assert body["candidates"][0]["existingSiteNearby"]  # the seeded site sits there
-    assert "nearest reference point" in body["dataNote"]
+    assert len(set(codes)) == 10 and all(c.startswith("grid_") for c in codes)
+    top, search = body["candidates"][0], body["search"]
+    assert search["cellsSearched"] > 3000 > search["cellsSuitable"] > 100
+    assert top["metrics"]["physicsCf"] > search["bestReferenceCf"]
+    assert "Not checked" in body["dataNote"]
     assert client.get("/api/v1/sites", headers=auth_headers).json() == before
 
 
@@ -93,7 +93,72 @@ def test_best_site_is_a_new_assistant_site_at_the_top_candidate(client, auth_hea
     assert site["layoutInfo"]["relaxed"] is False  # radius grown to the standard spacing
     assert site["layoutInfo"]["placed"] == site["count"]
     assert body["metrics"]["physicsCf"] == top["metrics"]["physicsCf"]
-    assert any("within" in w for w in body["warnings"])  # the seeded site is right there
+    assert "3615 checked" in body["note"]
+    again = client.post(f"{BASE}/best-site", json={}, headers=auth_headers).json()
+    assert any("within" in w for w in again["warnings"])  # the first one is right there
+
+
+@pytest.mark.parametrize(("model", "count", "mw"), [("g36", 17, 61.2), ("g45", 14, 63.0)])
+def test_mw_target_rounds_the_count_up(client, auth_headers, model, count, mw):
+    r = client.post(
+        f"{BASE}/best-site", json={"targetMw": 60, "model": model}, headers=auth_headers
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["site"]["count"] == count
+    assert body["metrics"]["installedCapacityMw"] == mw
+    assert "illustrative assumption" in body["note"]
+
+
+def test_mw_target_exact_multiple_is_not_rounded_up(client, auth_headers):
+    r = client.get(f"{BASE}/suggestions?targetMw=36&model=g36", headers=auth_headers)
+    assert r.json()["candidates"][0]["suggestedCount"] == 10
+
+
+def test_budget_is_never_exceeded_and_ranks_by_energy(client, auth_headers):
+    budget = 10_800_000_000  # 60 MW at the default 180M BDT per MW
+    r = client.get(
+        f"{BASE}/suggestions?budgetBdt={budget}&limit=10&priority=energy", headers=auth_headers
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["metric"] == "physics_aep_mwh"
+    assert body["sizing"]["capexBdtPerMw"] == 180_000_000
+    assert all(0 < c["estimatedCapexBdt"] <= budget for c in body["candidates"])
+    aeps = [c["metrics"]["physicsAepMwh"] for c in body["candidates"]]
+    assert aeps == sorted(aeps, reverse=True)
+
+
+def test_budget_with_the_users_own_cost_per_mw(client, auth_headers):
+    r = client.get(
+        f"{BASE}/suggestions?budgetBdt=3600000000&capexBdtPerMw=100000000&model=g36",
+        headers=auth_headers,
+    )
+    body = r.json()
+    assert body["candidates"][0]["suggestedCount"] == 10
+    assert body["sizing"]["capexLabel"] == "given by the user"
+
+
+@pytest.mark.parametrize(
+    ("query", "field"),
+    [
+        ("targetMw=60&count=5", "targetMw"),
+        ("targetMw=5000", "targetMw"),
+        ("budgetBdt=1000000", "budgetBdt"),
+        ("targetMw=60&budgetBdt=5000000000", "budgetBdt"),
+    ],
+)
+def test_impossible_targets_are_validation_errors(client, auth_headers, query, field):
+    r = client.get(f"{BASE}/suggestions?{query}", headers=auth_headers)
+    assert r.status_code == 422, r.text
+    assert r.json()["error"]["details"]["fields"][0]["field"] == field
+
+
+def test_chat_tool_takes_targets(db, admin_user):
+    out = design_tools.execute(db, admin_user, "suggest_site_locations", {"target_mw": 60})
+    assert all(c["metrics"]["installed_capacity_mw"] >= 60 for c in out["candidates"])
+    out = design_tools.execute(db, admin_user, "create_best_site", {"budget_bdt": -5})
+    assert out["error"] == "INVALID_ARGUMENTS"
 
 
 def test_create_site_picks_direction_and_radius(client, auth_headers):
@@ -334,4 +399,4 @@ def test_stream_emits_site_action_and_hides_it_from_the_model(
 def test_system_prompt_carries_the_design_rules():
     prompt = chat_service.SYSTEM_PROMPT
     assert "never edit or delete" in prompt and "propose_delete_site" in prompt
-    assert "nearest reference point" in prompt
+    assert "check_location" in prompt and "not checked" in prompt

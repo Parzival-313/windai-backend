@@ -58,6 +58,7 @@ from app.services import (
     ranking_service,
     resource_service,
     site_service,
+    study_grid,
     turbine_service,
     yield_service,
 )
@@ -425,7 +426,8 @@ def _resolve_site_id(db: Session, user: User, site_id: str, site_name: str) -> u
         "Get the screening-level wind resource for one of the user's saved sites: Weibull scale "
         "weibull_a (m/s) and shape weibull_k, mean wind speed mean_ws_ms (m/s), dominant wind "
         "direction dominant_dir_deg, quarterly mean wind speeds, monthly_std_ms, air_density "
-        "(kg/m3) and matched_reference (the nearest reference site it comes from, with "
+        "(kg/m3) and matched_reference (the study-area grid cell or the nearest reference site "
+        "it comes from, with "
         "distance_m). Use this when the user asks about the wind, wind speed, Weibull "
         "parameters, wind direction or resource of a site. Identify the site by site_id (from "
         "list_sites) or by site_name, e.g. \"Cox's Bazar\" or the code 'cox_bazar'; if unsure "
@@ -636,13 +638,34 @@ RegionArg = Annotated[
         ),
     ),
 ]
+NearArg = Annotated[
+    str,
+    Field(
+        max_length=60,
+        description="Search around this place instead of the region: one of the user's sites or "
+        f"{', '.join(study_grid.PLACES)}.",
+    ),
+]
+WithinArg = Annotated[float, Field(ge=0, le=400, description="Radius (km) around near; 0 = 60.")]
+PriorityArg = Annotated[
+    str,
+    Field(
+        max_length=20,
+        description=f"What matters besides energy: {', '.join(study_grid.TOLERANCE)}.",
+    ),
+]
+MaxDepthArg = Annotated[
+    float,
+    Field(ge=0, le=1000, description="Deepest sea (m); 0 = 50, fixed foundations. More: floating."),
+]
 MetricArg = Annotated[
     str,
     Field(
         max_length=32,
         description=(
-            "What 'best' means: physics_cf (default, conservative), corrected_cf (ML upper "
-            "range), mean_ws_ms or physics_aep_mwh."
+            "What 'best' means: physics_cf (conservative), corrected_cf (ML upper range), "
+            "mean_ws_ms or physics_aep_mwh. '' = physics_cf, or physics_aep_mwh when only a "
+            "budget is given."
         ),
     ),
 ]
@@ -650,6 +673,19 @@ OptModel = Annotated[
     str, Field(max_length=32, description="Turbine class id (e.g. g62); '' = choose / keep.")
 ]
 OptCount = Annotated[int, Field(ge=0, le=80, description="Number of turbines; 0 = default / keep.")]
+OptTargetMw = Annotated[
+    float,
+    Field(ge=0, description="Installed capacity wanted in MW (sets the count); 0 = none."),
+]
+OptBudget = Annotated[float, Field(ge=0, description="Most the build may cost, in BDT; 0 = none.")]
+OptCapex = Annotated[
+    float,
+    Field(
+        ge=0,
+        le=2_000_000_000,
+        description="Build cost per MW in BDT; 0 = the illustrative default assumption.",
+    ),
+]
 OptName = Annotated[str, Field(max_length=48, description="Name for the new site; '' = automatic.")]
 OptNote = Annotated[str, Field(max_length=300, description="One sentence: why this site was made.")]
 
@@ -683,8 +719,8 @@ def _drop_empty(**kwargs: Any) -> dict[str, Any]:
 
 
 _DESIGN_NOTE = (
-    "Every location takes the wind of its nearest AEOLUS reference point (no gridded wind "
-    "map), so 'best site in a region' means its best reference point. Pass on the disclaimer "
+    "The search covers every ~5 km sea cell of Bangladesh's waters (ERA5 wind, GEBCO depth, "
+    "past cyclones, sea borders); data_note says what is not checked. Pass on the disclaimer "
     "(demo screening data, not bankable)."
 )
 
@@ -693,8 +729,9 @@ _DESIGN_NOTE = (
     title="Suggest locations for a new site",
     annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
     description=(
-        "Rank candidate locations (reference points) in a region for a NEW wind site, each "
-        "with its best turbine class, suggested turbine count and layout direction, physics and "
+        "Search the sea for the best places for a NEW wind site, each with its depth, distance "
+        "to the coast, past cyclones, best turbine class, suggested turbine count and layout "
+        "direction, physics and "
         "ML yield, and whether one of the user's sites is already nearby. Saves nothing. "
         + _DESIGN_NOTE
     ),
@@ -702,15 +739,53 @@ _DESIGN_NOTE = (
 def suggest_site_locations(
     ctx: Context,
     region: RegionArg = "bay_of_bengal",
-    metric: MetricArg = "physics_cf",
+    near: NearArg = "",
+    within_km: WithinArg = 0,
+    priority: PriorityArg = "balanced",
+    max_depth_m: MaxDepthArg = 0,
+    metric: MetricArg = "",
     turbine_class_id: OptModel = "",
     count: OptCount = 0,
+    target_mw: OptTargetMw = 0,
+    budget_bdt: OptBudget = 0,
+    capex_bdt_per_mw: OptCapex = 0,
 ) -> dict[str, Any]:
     return _design_call(
         ctx,
         "suggest_site_locations",
-        _drop_empty(region=region, metric=metric, turbine_class_id=turbine_class_id, count=count),
+        _drop_empty(
+            region=region,
+            near=near,
+            within_km=within_km,
+            priority=priority,
+            max_depth_m=max_depth_m,
+            metric=metric,
+            turbine_class_id=turbine_class_id,
+            count=count,
+            target_mw=target_mw,
+            budget_bdt=budget_bdt,
+            capex_bdt_per_mw=capex_bdt_per_mw,
+        ),
     )
+
+
+@mcp.tool(
+    title="Check a location",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    description=(
+        "Check one place for a wind site: sea depth, distance to the coast, cautions (borders, "
+        "protected forest, too deep), yield and how it compares with the rest of the sea. Give "
+        "near (a coastal place or saved site) OR lat and lon. Saves nothing. " + _DESIGN_NOTE
+    ),
+)
+def check_location(
+    ctx: Context,
+    near: NearArg = "",
+    lat: Annotated[float, Field(ge=-90, le=90)] = 0,
+    lon: Annotated[float, Field(ge=-180, le=180)] = 0,
+) -> dict[str, Any]:
+    args = {"near": near} if near else {"lat": lat, "lon": lon}
+    return _design_call(ctx, "check_location", args)
 
 
 @mcp.tool(
@@ -718,7 +793,7 @@ def suggest_site_locations(
     annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
     description=(
         "Suggest changes for one of the user's sites: other turbine classes at the same place "
-        "and better reference points nearby, each with the change in annual energy. Changes "
+        "and better sea locations nearby, each with the change in annual energy. Changes "
         "nothing; to act on a suggestion use create_site_variant (a new site). Give site_id OR "
         "site_name."
     ),
@@ -736,7 +811,8 @@ def suggest_site_changes(
     ),
     description=(
         "CHANGES DATA: creates a NEW site (marked as made by the assistant) at the best "
-        "reference point of a region, e.g. 'create the best site in the Bay of Bengal'. Picks "
+        "place found in the sea area, e.g. 'create the best site in the Bay of Bengal' or, with "
+        "target_mw or budget_bdt, for a capacity or a budget. Picks "
         "the turbine class, layout direction and radius unless given. Call once per request. "
         "Returns the new site's summary, its physics and ML yield, and warnings. " + _DESIGN_NOTE
     ),
@@ -744,16 +820,34 @@ def suggest_site_changes(
 def create_best_site(
     ctx: Context,
     region: RegionArg = "bay_of_bengal",
-    metric: MetricArg = "physics_cf",
+    near: NearArg = "",
+    within_km: WithinArg = 0,
+    priority: PriorityArg = "balanced",
+    max_depth_m: MaxDepthArg = 0,
+    metric: MetricArg = "",
     turbine_class_id: OptModel = "",
     count: OptCount = 0,
+    target_mw: OptTargetMw = 0,
+    budget_bdt: OptBudget = 0,
+    capex_bdt_per_mw: OptCapex = 0,
     name: OptName = "",
 ) -> dict[str, Any]:
     return _design_call(
         ctx,
         "create_best_site",
         _drop_empty(
-            region=region, metric=metric, turbine_class_id=turbine_class_id, count=count, name=name
+            region=region,
+            near=near,
+            within_km=within_km,
+            priority=priority,
+            max_depth_m=max_depth_m,
+            metric=metric,
+            turbine_class_id=turbine_class_id,
+            count=count,
+            target_mw=target_mw,
+            budget_bdt=budget_bdt,
+            capex_bdt_per_mw=capex_bdt_per_mw,
+            name=name,
         ),
     )
 

@@ -5,7 +5,11 @@
 name: aeolus
 
 x-app: &app
-  build: .
+  build:
+    context: .
+    args:
+      # Agent libraries for the AI agents screen (set INSTALL_AGENTS=0 for a smaller image).
+      INSTALL_AGENTS: ${INSTALL_AGENTS:-1}
   image: aeolus-backend:dev
   env_file: .env
   environment:

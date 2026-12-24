@@ -15,17 +15,17 @@ from app.schemas.site_design import (
     ApplyOut,
     ApplyProposalIn,
     BestSiteIn,
-    DesignMetric,
     DesignResultOut,
     DesignSiteIn,
+    LocationCheckOut,
     MergeIn,
     ProposalOut,
     RegionOut,
     SiteSuggestionsOut,
+    SuggestIn,
     SuggestionsOut,
     VariantIn,
 )
-from app.schemas.sites import COUNT_MAX, COUNT_MIN
 from app.services import site_design_service as design
 
 router = APIRouter(prefix="/site-design", tags=["site design"])
@@ -48,17 +48,25 @@ def regions(user: CurrentUser) -> list[RegionOut]:
     responses={**_401, **_422},
 )
 def suggestions(
+    db: DbSession, user: CurrentUser, query: Annotated[SuggestIn, Query()]
+) -> SuggestionsOut:
+    return design.suggest_locations(db, user, query)
+
+
+@router.get(
+    "/check",
+    response_model=LocationCheckOut,
+    summary="Check one place: depth, distance, cautions, yield (nothing is saved)",
+    responses={**_401, **_422},
+)
+def check(
     db: DbSession,
     user: CurrentUser,
-    region: str = design.DEFAULT_REGION,
-    metric: DesignMetric = "physics_cf",
-    model: str | None = None,
-    count: Annotated[int | None, Query(ge=COUNT_MIN, le=COUNT_MAX)] = None,
-    limit: Annotated[int, Query(ge=1, le=10)] = 5,
-) -> SuggestionsOut:
-    return design.suggest_locations(
-        db, user, region=region, metric=metric, model=model, count=count, limit=limit
-    )
+    near: Annotated[str | None, Query(max_length=60)] = None,
+    lat: Annotated[float | None, Query(ge=-90, le=90, allow_inf_nan=False)] = None,
+    lon: Annotated[float | None, Query(ge=-180, le=180, allow_inf_nan=False)] = None,
+) -> LocationCheckOut:
+    return design.check_location(db, user, near=near, lat=lat, lon=lon)
 
 
 @router.get(
@@ -86,7 +94,7 @@ def create(body: DesignSiteIn, db: DbSession, user: CurrentUser) -> DesignResult
     "/best-site",
     response_model=DesignResultOut,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a site at the best reference point of a region",
+    summary="Create a site at the best place in an area",
     responses={**_401, **_422, **_409},
 )
 def best_site(body: BestSiteIn, db: DbSession, user: CurrentUser) -> DesignResultOut:

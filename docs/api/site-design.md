@@ -18,14 +18,23 @@ The user's own sites (`origin = "user"`) and the CLI's sample sites (`"seed"`) c
 changed or deleted by the assistant (`403 SITE_PROTECTED`). New sites are created at once,
 without an Apply step, because creating harms nothing.
 
-**Wind data limit.** Every location takes the wind of its **nearest reference point**; there is
-no gridded wind map. So "the best site in a region" is the best reference point in that region,
-and a site moved a few km has the same wind numbers. Responses say this in `dataNote`.
+**How the best place is found.** `app/data/study_grid.csv` holds every ~5 km sea cell inside
+Bangladesh's gazetted waters (3,615 cells): ERA5 wind at 100 m, GEBCO depth, distance to the
+coast and the sea borders, past cyclones. A search rules out unsuitable cells, ranks the rest in
+memory (well under a second) and returns alternatives at least 25 km apart. Rebuild it offline
+with `scripts/build_study_grid.py`; the method and sources are in that file and in
+`study_grid.json`. Wind detail is about 28 km, so neighbouring cells differ in depth and distance
+more than in wind. `dataNote` says what is not checked (seabed, shipping, grid connection, …).
+
+**Wind of a site.** A site at sea takes its grid cell's wind (`matchedReference` code
+`grid_<lat>_<lon>`). On land, or within 5 km of a reference point, the nearest reference point is
+used as before.
 
 | Endpoint | Postman request | Auth |
 |---|---|---|
 | `GET /api/v1/site-design/regions` | List Regions | Bearer |
 | `GET /api/v1/site-design/suggestions` | Suggest Locations | Bearer |
+| `GET /api/v1/site-design/check` | Check Location | Bearer |
 | `GET /api/v1/site-design/sites/{id}/suggestions` | Suggest Site Changes | Bearer |
 | `POST /api/v1/site-design/sites` | Create Design Site | Bearer |
 | `POST /api/v1/site-design/best-site` | Create Best Site | Bearer |
@@ -50,11 +59,21 @@ Postman: folder **Site Design**, scenario requests in **Site Design Tests (tempo
 
 - **`origin`** on every site (`SiteOut`): `user`, `seed` or `assistant`. Also `derivedFrom`
   (source site ids of a variant or merge) and `aiNote` (why the assistant made it).
-- **Regions**: `bay_of_bengal` (every Bangladesh reference point except inland Sirajganj),
-  `chittagong_coast`, `southern_tip`, `bangladesh`.
+- **Where**: a region (`bay_of_bengal` = all of the sea, `chittagong_coast`, `southern_tip`,
+  `bangladesh`), or around `near` (a coastal place or one of your sites) or `lat`+`lon`, within
+  `withinKm` (60).
+- **Limits**: `maxDepthM` (50; up to 1000 for floating turbines), `minDepthM` (5), `minCoastKm` (5), `maxCoastKm`.
+  Always applied: at least 5 m deep, 10 km from the sea borders, outside a caution zone next to
+  the Sundarbans.
+- **`priority`**: `balanced` (within 5 % of the best energy, nearest the coast first), `energy`,
+  or `near_shore` / `shallow` / `fewer_cyclones` (within 15 % of the best energy).
 - **Metrics** for "best": `physics_cf` (default, conservative), `corrected_cf` (ML upper range),
-  `mean_ws_ms`, `physics_aep_mwh`. Without `model`, each candidate gets its best turbine class.
-- **Auto layout**: without `layoutDir` a new site faces the nearest reference point's dominant
+  `mean_ws_ms`, `physics_aep_mwh` (the default when only a budget is given). Without `model`, each candidate gets its best turbine class.
+- **Targets**: `targetMw` rounds the turbine count up (at least that capacity); `budgetBdt`
+  rounds it down (build cost never over it). Both can be combined; `targetMw` with `count` is
+  refused. Cost = MW × `capexBdtPerMw`, by default the illustrative value in
+  `financial_assumptions.json` (not market data). `422` when no turbine class can meet them.
+- **Auto layout**: without `layoutDir` a new site faces the local dominant
   wind; without `radius` the radius grows (250 m steps) until every turbine fits at the standard
   4 × 7 rotor-diameter spacing (`layoutInfo.relaxed = false`).
 - **Merge**: every turbine keeps its exact position (`manual = true`); the centre is their
@@ -68,19 +87,29 @@ Postman: folder **Site Design**, scenario requests in **Site Design Tests (tempo
 ## 3. Endpoints
 
 ### `GET /suggestions`
-Query: `region` (default `bay_of_bengal`), `metric`, `model`, `count` (1–80), `limit` (1–10).
+Query: the search fields above, `metric`, `model`, `count` (1–80), `targetMw`,
+`budgetBdt`, `capexBdtPerMw`, `limit` (1–10).
 Response `SuggestionsOut`: `region`, `metric`, `candidates[]` (`rank`, `code`, `name`, `lat`,
 `lon`, `turbineClassId`, `suggestedCount`, `suggestedLayoutDir`, `metrics`,
-`existingSiteNearby`), `dataNote`, `disclaimer`. Saves nothing. `422` for an unknown region.
+`depthM`, `coastKm`, `cyclones`, `notes`, `existingSiteNearby`), `search` (cells checked,
+suitable, ruled out per reason, how they were ranked, the best reference point to compare),
+`dataNote`, `disclaimer`. Saves nothing. `422` for an unknown region or place, or when nothing
+fits (the message says which limit to relax).
+
+### `GET /check`
+Query: `near`, or `lat` and `lon`. Response `LocationCheckOut`: `atSea`, `problems[]`, `depthM`,
+`coastKm`, `cyclones`, `metrics` (best class, 20 turbines; `null` outside Bangladesh),
+`betterThanPctOfSuitableCells`.
 
 ### `GET /sites/{id}/suggestions`
-Other turbine classes at the same place, and better reference points within 60 km (same class
+Other turbine classes at the same place, and better sea locations within 60 km (same class
 and count), each with `physicsAepChangePct`. Saves nothing. `404 SITE_NOT_FOUND`.
 
 ### `POST /sites` · `POST /best-site` · `POST /sites/{id}/variant` · `POST /merge` → `201`
 Bodies (camelCase, unknown keys rejected):
 - `/sites`: `lat`, `lon` (required), `model` (g36), `count` (20), `radius`, `layoutDir`, `name`, `note`.
-- `/best-site`: `region`, `metric`, `model`, `count`, `name` (all optional).
+- `/best-site`: the search fields above, `metric`, `model`, `count`, `targetMw`, `budgetBdt`, `capexBdtPerMw`,
+  `name` (all optional).
 - `/variant`: any of `lat`, `lon`, `model`, `count`, `radius`, `layoutDir`, `name`, `note`;
   none = an exact copy (dragged turbines included).
 - `/merge`: `siteIds` (2–5), `model`, `name`, `note`.
@@ -101,7 +130,7 @@ Deletes the site. `400 PROPOSAL_INVALID` / `PROPOSAL_EXPIRED`, `403` another use
 
 ## 4. Chat tools and the stream
 
-The assistant (`/api/v1/chat/stream`) has `suggest_site_locations`, `suggest_site_changes`,
+The assistant (`/api/v1/chat/stream`) has `suggest_site_locations`, `check_location`, `suggest_site_changes`,
 `create_best_site`, `create_site`, `create_site_variant`, `merge_sites`, `propose_delete_site`.
 A site argument is an id or a name ("Cox Bazar" finds "Cox's Bazar").
 
@@ -177,7 +206,7 @@ Tests: `tests/test_assistant_tools.py`, frontend `npm test` (in `frontend/`).
 
 The same rules reach every AI client: all paths call `design_tools.execute`.
 
-**MCP** (`/mcp`, Bearer token; now **13 tools**): `suggest_site_locations`, `suggest_site_changes`
+**MCP** (`/mcp`, Bearer token; now **14 tools**): `suggest_site_locations`, `check_location`, `suggest_site_changes`
 (read-only), `create_best_site`, `create_site_variant`, `merge_sites` (create new sites,
 `origin: assistant`), `propose_delete_site` (proposal only). There is **no MCP tool that applies a
 proposal**: the user applies it in the app or with `POST /proposals/apply`. Results use the MCP
@@ -189,7 +218,7 @@ Sites are given as `site_id` or `site_name` (as for `get_site_resource`); `merge
 `site_ids`, a list of ids or names.
 
 **Handoff agents** (`POST /api/v1/chat/handoff`): new specialist `design_agent` with `list_sites`,
-`suggest_locations`, `suggest_site_changes`, `create_best_site`, `create_site_variant`,
+`suggest_locations`, `check_location`, `suggest_site_changes`, `create_best_site`, `create_site_variant`,
 `merge_sites`, `propose_delete_site` (ToolBox functions in `app/agents/tools.py`). The response has
 a new field `site_actions`: the `site_action` payloads (`site_created`, `delete_proposal`), taken
 out of the tool results before the model sees them, as in the chat stream.

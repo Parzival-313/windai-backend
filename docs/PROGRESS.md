@@ -196,9 +196,37 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - **Event-loop bug (found live):** the handoff's corrective retry ran a second `asyncio.run()` on the same HTTP client → "Event loop is closed" (seen as `SSLWantReadError`). Both runs now share one loop and the client is closed in it; the PydanticAI agent gets its own Groq client per request (the provider's default client is shared across loops).
 - **Limit to know:** the Groq free tier allows **100 requests/day** for `openai/gpt-oss-120b`; `qwen/qwen3.8-27b` has a very small per-minute token limit; `openai/gpt-oss-20b` sometimes invents tools (`open_file`), which is reported as `AGENT_MODEL_ERROR`.
 
+## Assistant agent team (2026-12-24)
+`POST /chat/stream` (the AI tab) now works as a team; `POST /chat` (plain text) is unchanged. API contract: `docs/api/chat-stream.md`.
+- **Routing** (`services/chat_agents.py`): a main agent picks 1-3 of 7 specialists (site, analytics, finance, design, docs, navigator, general) with one small JSON call to the **last** model in `GROQ_MODELS`; if that call fails, keyword rules decide.
+- **One tool loop, not one per agent:** the chosen specialists share a prompt holding only their rules and tools. This keeps requests small for the Groq per-minute token limits (a full-toolset request got 413 from qwen). Each step is reported under the agent that owns the tool.
+- **History** sent to the model is the last message plus recent ones (10 messages / 6000 characters).
+- **Rate limits:** when every model returns 429 with a `retry-after`, the stream waits up to 30 s in total and tells the app; otherwise it fails at once.
+- **Errors:** the stream opens before the first model call, so "all models failed" and a wrong key are now `error` events with HTTP 200 (were 503/502). A missing key and a foreign `site_id` are still HTTP errors.
+- **Site targets:** the AI can create or suggest a site for a capacity (`target_mw`) or a budget (`budget_bdt`), see `docs/api/site-design.md`.
+- **Docker:** `docker compose build` installs the agent libraries by default (`INSTALL_AGENTS=0` for the small image).
+- Checked against real Groq: site creation for 60 MW + finance, a 500 crore BDT budget, documentation, ranking, Bangla, general chat, a rate-limit wait.
+- **Limit to know:** the free tier is easily used up by several people at once; a paid Groq key is advisable for a live demo.
+
 ## Open questions (ask when the step arrives)
 - **Before Step 5: real turbine-class values.** The user confirmed (2026-11-20) that the frontend's *design* is correct but its *numbers* are placeholders — including `MODELS`, which migration `0003` seeded. The table structure and API stay; the values must be replaced (new migration) before Step 5 uses hub height and Step 6 uses the power curve. Same caution for every other number taken from the frontend (limits, losses, layout spacing, shear).
 - **Before Step 5 (with the real turbine classes):** stored layouts were generated with the placeholder rotor diameters. The migration that replaces the class values must also regenerate existing layouts (or a CLI must), otherwise spacing in D is wrong. Same for the placeholder layout numbers above if they change.
 - Step 4: dataset folder path (`HOST_DATA_DIR`), formats, variables, years, grid, bbox.
 - Step 7: length of ERA5 record available for climate training.
 - Step 9: real frontend origin for `CORS_ORIGINS`.
+
+## Study-area search (2026-12-24)
+
+- "Best site" now searches 3,615 sea cells (~5 km) inside Bangladesh's gazetted waters instead of
+  ranking the reference points. Data: `app/data/study_grid.csv`, built offline from local ERA5,
+  GEBCO and IBTrACS files by `scripts/build_study_grid.py`. The Global Wind Atlas stays display
+  only and the synthetic `bob_offshore_grid.parquet` is not used.
+- New: `app/services/study_grid.py`, `GET /site-design/check`, chat/MCP tool `check_location`
+  (MCP now has 14 tools), search options (near, radius, depth, coast distance, priority).
+- **Changed numbers:** a site at sea more than 5 km from a reference point now takes its own
+  cell's wind (yield, ML, finance). Sites on land or near a reference point are unchanged.
+- Safeguards: no foreign waters, 10 km from sea borders, Sundarbans caution zone, 5-50 m deep by
+  default; a failed search tells the model not to answer from memory; a place the user named is
+  put back if the model drops it; questions about places always include the design agent.
+- Known limits: wind detail ~28 km; no seabed, shipping, grid-connection or depth-based cost data.
+- Open: `rag_docs/01` and `02` changed, so the documentation index needs re-ingesting (Gemini).

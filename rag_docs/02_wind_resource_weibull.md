@@ -4,7 +4,7 @@ AEOLUS stores 40 reference locations in `app/data/reference_sites.json` derived 
 
 ## Resource Metrics
 
-For any user site, `GET /api/v1/sites/{id}/resource` matches the site center to the nearest reference site using geodesic distance (`matched_reference.code`, `matched_reference.distance_m`) and returns:
+For any user site, `GET /api/v1/sites/{id}/resource` returns the values below. A site at sea takes them from its study-area grid cell (`matched_reference.code` starts with `grid_`); a site on land, or within 5 km of a reference point, takes the nearest reference site by geodesic distance (`matched_reference.code`, `matched_reference.distance_m`).
 
 - **`weibull_a` (m/s):** Weibull scale parameter (`A`), representing characteristic wind speed.
 - **`weibull_k` (dimensionless):** Weibull shape parameter (`k`), measuring wind speed consistency (higher `k` indicates narrower distribution around the mean).
@@ -13,6 +13,12 @@ For any user site, `GET /api/v1/sites/{id}/resource` matches the site center to 
 - **`quarterly_mean_ws` (`q1`–`q4`, m/s):** Seasonal mean wind speeds across the four quarters.
 - **`monthly_std_ms` (m/s):** Month-to-month wind speed standard deviation.
 - **`air_density` (kg/m³):** Site mean air density used to scale aerodynamic power relative to standard sea-level density (`1.225 kg/m³`).
+
+## Study-Area Grid and the Best-Site Search
+
+`app/data/study_grid.csv` covers Bangladesh's sea (up to the 200-nautical-mile limit) with 3,615 cells of about 5 km. Each holds the 100 m wind (ERA5 hourly 10 m wind 2000-2018, scaled to 100 m with ERA5's own 100 m / 10 m ratio; about 2 % RMS error on held-out points), the GEBCO 2023 depth, the distance to the coast and to the Indian and Myanmar sea borders, and the hurricane-force cyclones within 100 km since 1980 (IBTrACS).
+
+"Find the best site" searches all of these cells. It rules out water deeper than 50 m (floating turbines can be allowed) or shallower than 5 m, places closer than 5 km to the coast or 10 km to a sea border, and a caution zone next to the Sundarbans. By default, places within 5 % of the best energy count as equal and the one nearest the coast wins. ERA5 detail is about 28 km, so neighbouring cells differ in depth and distance more than in wind. Not checked: seabed soil, shipping lanes, fishing, other protected areas, military zones and grid connection.
 
 ## Bangladesh Monsoon Seasonality
 
