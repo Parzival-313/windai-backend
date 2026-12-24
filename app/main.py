@@ -24,6 +24,7 @@ from app.api.routers import (
     docs,
     financials,
     health,
+    insights,
     reference_sites,
     site_design,
     sites,
@@ -132,6 +133,7 @@ def create_app() -> FastAPI:
     app.include_router(analytics.router, prefix=API_PREFIX)
     app.include_router(financials.router, prefix=API_PREFIX)
     app.include_router(agents.router, prefix=API_PREFIX)
+    app.include_router(insights.router, prefix=API_PREFIX)
 
     # MCP (Streamable HTTP) at exactly `/mcp`, outside API_PREFIX. The SDK app has one route;
     # it is added to our router rather than mounted so `/mcp` matches without a redirect and

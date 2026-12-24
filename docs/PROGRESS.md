@@ -230,3 +230,17 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
   put back if the model drops it; questions about places always include the design agent.
 - Known limits: wind detail ~28 km; no seabed, shipping, grid-connection or depth-based cost data.
 - Open: `rag_docs/01` and `02` changed, so the documentation index needs re-ingesting (Gemini).
+
+## AI across the app, Finance, report and PDF (2026-12-24)
+
+- **New API** (`docs/api/insights.md`): AI insight per topic with checked numbers, site scores, opportunity map.
+- **Left column:** AI copilot (`js/features/ai-copilot.js`): find a site, score and improve a site (always a new
+  copy), opportunity map, scores in the site list.
+- **Finance tab** rewritten in BDT (`finance.js`, `finance-model.js`): same formulas as `financial_service.py`,
+  live sliders, break-even and sensitivity. Default costs are the illustrative assumptions.
+- **Report:** ten complete years of ERA5 wind from Open-Meteo (browser side, cached in localStorage), new
+  10-year energy, Economics and Seasons pages. The empty ENSO/IOD page is gone.
+- **PDF:** `report-pdf.js` draws an A4 template with jsPDF (CDN, pinned with integrity) and IBM Plex Sans
+  (`frontend/Resources/fonts`, OFL). It is made on Preview or Download. The old print button was removed.
+- P50/P90 in the report cover year-to-year wind only and say so.
+- Known limits: the PDF is in English; letters outside the Latin alphabet in a site name are left out.

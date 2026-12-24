@@ -30,6 +30,11 @@ def chat_limit() -> str:
     return get_settings().chat_rate_limit
 
 
+def insight_limit() -> str:
+    """Insights are cached and small, and one screen may ask for two at once."""
+    return "60/minute"
+
+
 async def rate_limit_exceeded_handler(_: Request, exc: RateLimitExceeded) -> JSONResponse:
     return JSONResponse(
         error_body(
