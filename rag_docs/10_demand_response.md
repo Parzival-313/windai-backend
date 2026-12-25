@@ -25,9 +25,23 @@ Payback is about 6.2 years, between 2.2 and 12.5. Payments to users are not incl
 
 ## Grid checks
 
-A plan is shown only when five checks pass: each load gets its full daily energy; no load runs outside its allowed hours or
-above its power limit; there is no higher peak; no hourly change is steeper than the grid already had; and the load added in one hour
-stays under 900 MW.
+This is a simulation. The government and its grid company decide; Aeolus AI switches nothing.
+
+A plan is shown only when seven checks pass on the forecast: each group gets its full daily energy; no group gets extra power outside
+its hours or above its limit; there is no higher peak; no hourly change is steeper than the grid already had; the load added in one
+hour stays under 900 MW; if all new wind farms stop at once there is still no higher peak; and nothing is added in a closed hour.
+On the real day the forecast can be wrong: on 5 of 340 days the highest hour would have been a little higher.
+
+## The weak spot
+
+Fewer power cuts are only true if oil plants can give a little more in the hours with cuts. With 1,000 MW of virtual wind the plan then
+avoids 28 % of the cuts (wind alone 22 %). If oil plants cannot give more, it is 19 %, less than wind alone: moving use then
+makes the cuts a little worse. The lower highest hour does not depend on this.
+
+## How much is AI
+
+Little. On 340 days the daily plan with the AI forecast lowers the highest hour by 463 MW on average, one timetable a month made
+without AI by 442 MW, and a simple fixed rule by 48 MW. Choosing the hours well is what counts.
 
 ## Limits
 

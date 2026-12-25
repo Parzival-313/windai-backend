@@ -12,7 +12,7 @@ lake is missing. Missing pieces return typed errors (`GRAPH_UNAVAILABLE`, `LAKE_
 | Neo4j knowledge graph | `app/graph/`, `python -m app.cli load-graph` | **fake driver only**; Cypher not run against a live Neo4j yet |
 | 4 more MCP servers | `app/mcp_servers/`, mounted at `/mcp/graph`, `/mcp/lakehouse`, `/mcp/forecast`, `/mcp/finance` | auth on every mount, tool lists, errors, REST parity |
 | PydanticAI typed brief | `app/agents/pydantic_agent.py`, `POST /api/v1/agents/analyze` | scripted fake model; numbers validated against tools |
-| OpenAI Agents SDK triage + handoffs | `app/agents/handoff_agent.py`, `POST /api/v1/chat/handoff` | scripted fake model; 4 specialists, tracing off |
+| OpenAI Agents SDK triage + handoffs | `app/agents/handoff_agent.py`, `POST /api/v1/chat/handoff` | scripted fake model; 5 specialists, tracing off |
 | smolagents `ToolCallingAgent` | `app/agents/anomaly_agent.py`, `POST /api/v1/anomaly-lab/explain` | scripted fake model; no `CodeAgent` (grep test) |
 | DSPy (offline) | `scripts/optimize_summary.py`, `app/agents/summary_metric.py`, optional `SUMMARY_PROMPT_FILE` | metric unit-tested; **optimizer itself not run** (needs your Groq key + DB) |
 | `GET /health/components` | graph and lake state (`ok`, `down`, `not_configured`) | test |
@@ -22,7 +22,7 @@ lake is missing. Missing pieces return typed errors (`GRAPH_UNAVAILABLE`, `LAKE_
 
 | Path | Tools |
 |---|---|
-| `/mcp` | list_sites, list_turbine_classes, create_site, get_site_resource, estimate_yield, search_docs, rank_sites (7) |
+| `/mcp` | list_sites, list_turbine_classes, create_site, get_site_resource, estimate_yield, search_docs, rank_sites, and seven site-design tools (14, see `api/site-design.md`) |
 | `/mcp/graph` | graph_site_context, graph_find_layout_conflicts, graph_nearest_reference_sites, graph_run_cypher_readonly (4) |
 | `/mcp/lakehouse` | lake_list_tables, lake_table_history, lake_site_climatology, lake_rank_sites, lake_compare_versions, lake_query_readonly (6) |
 | `/mcp/forecast` | forecast_site_wind, forecast_expected_generation (2) |
@@ -57,8 +57,8 @@ the REST API, and never touch the database directly except through that layer.
 
 - LangGraph (the advisor), PydanticAI, OpenAI Agents SDK and smolagents are implemented and covered
   by tests that use scripted fake models, so the wiring, routing, owner scoping, honest tool errors
-  and the deterministic output guards are verified. **None has been run against real Groq models
-  yet**: do step A10 of `docs/RUNBOOK.md` before claiming them as working in a demo.
+  and the deterministic output guards are verified. The first run with
+  real Groq models was on 18 December 2026 (see `PROGRESS.md`).
 - All agents call `app/agents/tools.py` (the same services as REST and MCP) in-process. They do not
   go through the `/mcp/*` HTTP endpoints; the MCP servers are separate, for external clients.
 - DSPy is only claimable after `scripts/optimize_summary.py` prints a held-out improvement.

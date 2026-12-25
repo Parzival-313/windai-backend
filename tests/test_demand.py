@@ -168,6 +168,19 @@ def test_plan_beats_the_fixed_rule_on_the_same_days():
     assert m["plan"]["worsePeakDays"] < m["rule"]["worsePeakDays"]
 
 
+def test_the_gain_of_the_ai_forecast_is_stated_against_plain_forecasts():
+    b = d.default_backtest()
+    m = b["methods"]
+    assert m["plan"]["peakCutMw"] >= m["week"]["peakCutMw"] > m["yesterday"]["peakCutMw"]
+    assert m["plan"]["worsePeakDays"] < m["yesterday"]["worsePeakDays"]
+    # a timetable made in advance is weaker than the best one chosen afterwards
+    assert m["rule"]["peakCutMw"] < m["timetable"]["peakCutMw"] < m["bestTimetable"]["peakCutMw"]
+    g, by_month = b["otherGroups"], b["months"]
+    assert g["half"]["peakCutMw"] < m["plan"]["peakCutMw"] < g["double"]["peakCutMw"]
+    assert [x["canMoveMw"] for x in by_month] == [900] * 3 + [1050] * 2 + [550] * 5 + [400] * 2
+    assert 300 < b["betterThanRuleDays"] <= b["days"] and 2 < b["peakCutPct"] < 5
+
+
 def test_payback_arithmetic():
     e = d.default_backtest()["economics"]
     assert e["enabledMw"] == 1050
@@ -262,3 +275,47 @@ def test_all_loads_off_changes_nothing(client):
     body = {"day": "2026-08-30", "irrigation": 0, "rickshaws": 0, "cooling": 0, "industry": 0}
     out = client.post("/api/v1/demand/plan", json=body).json()
     assert set(out["change"]) == {0} and out["savings"]["fuelSavedBdt"] == 0
+
+
+def test_a_plan_that_was_made_smaller_never_adds_use_outside_a_groups_hours():
+    """6 March 2026: the plan is cut to a small part, and the pumps keep their usual hours."""
+    for day in (date(2026, 3, 6), date(2026, 8, 30)):
+        x = d.saved_day(day)
+        plan = d._plan(x, d.forecast(x), {}, 0.0)
+        for group in d.flex_loads(day, {}):
+            extra = plan.loads[group.key] - group.usual
+            assert (extra[~group.allowed] <= flex.TOLERANCE_MW).all()
+    assert plan.share_used == 1
+
+
+def test_the_rule_for_a_groups_hours_is_checked_in_every_plan():
+    x = d.saved_day(date(2026, 8, 30))
+    loads = d.flex_loads(x.day, {})
+    use = {g.key: g.usual.copy() for g in loads}
+    closed = int(np.flatnonzero(~loads[0].allowed)[0])
+    use[loads[0].key][closed] += 50
+    net = d.forecast(x)
+    found = flex.check(net, loads, use, max_added_mw=900, load_limits=False)
+    assert any("outside its hours" in f for f in found)
+
+
+def test_what_held_on_the_forecast_is_also_counted_on_the_real_day():
+    b = d.default_backtest()
+    assert b["realDay"]["higherPeak"] == b["methods"]["plan"]["worsePeakDays"]
+    assert 0 < b["realDay"]["steeper"] < 40
+
+
+def test_a_signature_that_is_not_text_is_refused_not_an_error():
+    assert d.is_genuine({"signature": "\ud800"}) is False
+
+
+def test_without_spare_oil_moved_use_is_cut_off_in_its_new_hour():
+    """The savings depend on this assumption, so both answers are published."""
+    change, shed = np.zeros(24), np.zeros(24)
+    change[19], change[3] = -100, 100
+    shed[[19, 3]] = 200
+    oil = np.full(24, 500.0)
+    oil[12] = 900
+    day = dict(oil=oil, coal=np.full(24, 900.0), gas=np.full(24, 900.0), shed=shed, fuel=d.fuel())
+    assert flex.score(change, **day)["outageAvoidedMwh"] == 100
+    assert flex.score(change, **day, spare_oil=False)["outageAvoidedMwh"] == 0

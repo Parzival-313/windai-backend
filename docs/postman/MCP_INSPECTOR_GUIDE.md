@@ -15,7 +15,7 @@ into the Inspector or your terminal, never into a file you commit.
 | URL (Render) | `https://<RENDER_SERVICE>.onrender.com/mcp` (placeholder; fill in at S9) |
 | Transport | Streamable HTTP, **stateless** (no `Mcp-Session-Id`), answers are plain JSON |
 | Auth | Header `Authorization: Bearer <ACCESS_TOKEN>` (the REST API's access token, valid 30 minutes) |
-| Tools | `list_sites`, `list_turbine_classes`, `create_site`, `get_site_resource` (S7; `estimate_yield` follows once Pallab's yield + ML services are merged) |
+| Tools | `list_sites`, `list_turbine_classes`, `create_site`, `get_site_resource` and ten more, 14 in all (sections 9 and `../api/site-design.md`) |
 | Protocol versions | `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25` (initialize handshake) and `2026-07-28` (sessionless) |
 
 ## Which Inspector this guide is for
@@ -244,6 +244,8 @@ default "Legacy" era (initialize `2025-11-25` â†’ `notifications/initialized` â†
 ```powershell
 docker compose run --rm api pytest
 ```
+
+> **Today the server lists 14 tools.** The seven site-design tools came later: see `../api/site-design.md`, section 9.
 
 ## 9. SB1 update (appended): 7 tools, three new
 

@@ -228,10 +228,10 @@ def _plan(
     return flex.optimise(net, flex_loads(x.day, sizes), without_wind=backup, **limits.kwargs())
 
 
-def _score(change: np.ndarray, hours: np.ndarray) -> dict[str, float]:
+def _score(change: np.ndarray, hours: np.ndarray, spare_oil: bool = True) -> dict[str, float]:
     return flex.score(
         change, oil=hours[:, OIL], coal=hours[:, COAL], gas=hours[:, GAS],
-        shed=hours[:, SHED], fuel=fuel(),
+        shed=hours[:, SHED], fuel=fuel(), spare_oil=spare_oil,
     )  # fmt: skip
 
 
@@ -258,7 +258,13 @@ def _savings(
         both["peakCutMw"] = float(usage.max() - (after - sea_mw).max())
         out["total"] = both  # moved use and new wind together
         keys = ("fuelSavedBdt", "co2AvoidedT", "outageAvoidedMwh", "valueBdt")
-        out["wind"] = {"energyMwh": float(sea_mw.sum())} | {k: both[k] - out[k] for k in keys}
+        alone = _score(-sea_mw, hours)
+        alone["valueBdt"] = (
+            alone["fuelSavedBdt"] + alone["outageAvoidedMwh"] * 1000 * fuel().oil_bdt
+        )
+        # Wind comes first, as in the year test. The plan gets only what it adds to that.
+        out["wind"] = {"energyMwh": float(sea_mw.sum())} | {k: alone[k] for k in keys}
+        out["planAdds"] = {k: both[k] - alone[k] for k in keys}
     return out
 
 
@@ -267,8 +273,13 @@ def _round(values: Any, digits: int = 0) -> list[float]:
 
 
 def build_plan(
-    x: DayInput, sizes: dict[str, float], wind_mw: float, limits: Limits = NO_LIMITS
+    x: DayInput,
+    sizes: dict[str, float],
+    wind_mw: float,
+    limits: Limits = NO_LIMITS,
+    data_checked: bool = False,
 ) -> dict[str, Any]:
+    """`data_checked`: a person looked at yesterday's strange data and accepts it."""
     expected = forecast(x)
     plan = _plan(x, expected, sizes, wind_mw, limits)
     if plan.problems:  # never show a plan that breaks a rule
@@ -276,6 +287,7 @@ def build_plan(
             "No safe plan was found for these inputs.", code="PLAN_NOT_SAFE", status_code=422,
             details={"problems": plan.problems},
         )  # fmt: skip
+    trust = data_check(x)
     band = model()["band"]
     names = {i["key"]: i for i in assumptions()["loads"]}
     loads = flex_loads(x.day, sizes)
@@ -311,7 +323,8 @@ def build_plan(
         "checks": SAFETY_CHECKS
         + ([WIND_CHECK] if wind_mw > 0 else [])
         + ([BLOCKED_CHECK] if limits.blocked_hours else []),
-        "dataCheck": data_check(x),
+        "dataCheck": trust,
+        "needsPerson": not trust["ok"] and not data_checked,
         "limits": {
             "maxAddedMw": limits.max_added_mw,
             "blockedHours": sorted(set(limits.blocked_hours)),
@@ -328,7 +341,8 @@ def build_plan(
         real = x.actual.sum(axis=1)
         out["forecastErrorPct"] = round(float(100 * np.mean(np.abs(expected - real) / real)), 2)
     out["planId"] = plan_id(out)
-    out["signature"] = sign(out)
+    # Not signed and not given out until a person has looked at the strange data.
+    out["signature"] = None if out["needsPerson"] else sign(out)
     return out
 
 
@@ -361,12 +375,14 @@ def sign(plan: dict[str, Any]) -> str:
 
 def is_genuine(plan: dict[str, Any]) -> bool:
     given = plan.get("signature")
-    return isinstance(given, str) and hmac.compare_digest(given.encode(), sign(plan).encode())
+    return isinstance(given, str) and hmac.compare_digest(
+        given.encode(errors="replace"), sign(plan).encode()
+    )
 
 
 SAFETY_CHECKS = [
     "Every load still gets its full daily energy",
-    "No load runs outside its allowed hours or above its power limit",
+    "No group gets extra power outside its hours or above its limit",
     "The plan makes no new, higher peak",
     "No hourly change is steeper than the grid already has that day",
     "The load added in one hour stays under the set limit",
@@ -376,27 +392,82 @@ BLOCKED_CHECK = "No load is added in the hours the operator has blocked"
 
 
 def replay(
-    day: date, sizes: dict[str, float], wind_mw: float, limits: Limits = NO_LIMITS
+    day: date,
+    sizes: dict[str, float],
+    wind_mw: float,
+    limits: Limits = NO_LIMITS,
+    data_checked: bool = False,
 ) -> dict[str, Any]:
-    return build_plan(saved_day(day), sizes, wind_mw, limits)
+    return build_plan(saved_day(day), sizes, wind_mw, limits, data_checked)
 
 
 # --- proof: every complete day of the test year -----------------------------------------------
 
 
-def _rule_of_thumb(loads: list[flex.FlexLoad]) -> np.ndarray:
+RULE_HOURS = (23, 0, 1, 2, 3, 4, 5, 6)
+
+
+BETTER_RULE = ((*EVENING, 23, 0), tuple(range(2, 10)))  # chosen afterwards, with the year known
+
+
+def _rule_of_thumb(
+    loads: list[flex.FlexLoad],
+    leave: tuple[int, ...] = tuple(EVENING),
+    use: tuple[int, ...] = RULE_HOURS,
+) -> np.ndarray:
     """Today's method: one fixed appeal, "avoid 5 pm to 11 pm, use 11 pm to 7 am"."""
     change = np.zeros(24)
-    night = np.zeros(24, bool)
-    night[[23, 0, 1, 2, 3, 4, 5, 6]] = True
+    night = np.isin(np.arange(24), use)
     for x in loads:
         to = x.allowed & night
-        moved = np.where(np.isin(np.arange(24), list(EVENING)), x.usual, 0.0)
+        moved = np.where(np.isin(np.arange(24), leave), x.usual, 0.0)
         room = np.where(to, np.maximum(x.limit_mw - x.usual, 0), 0.0)
         amount = min(moved.sum(), room.sum())
         if amount > 0:
             change += room / room.sum() * amount - moved / moved.sum() * amount
     return change
+
+
+def _timetables(log: Log, sizes: dict[str, float], known: bool) -> dict[int, np.ndarray]:
+    """One fixed timetable for each month of 2026, made by the same planner from average days.
+
+    `known=False` uses the days of the month before, as a real office could. `known=True` uses
+    the month itself, which nobody can know in advance: the best that a timetable can do."""
+    net = log.demand() - log.hours[:, :, SOLAR] - log.hours[:, :, WIND]
+    when = [log.start + timedelta(days=i) for i in range(len(net))]
+    out = {}
+    for month in range(1, 13):
+        first = date(2026, month, 1)
+        source = first if known else first - timedelta(days=1)
+        ids = [
+            i for i, t in enumerate(when)
+            if log.complete[i] and (t.year, t.month) == (source.year, source.month)
+        ]  # fmt: skip
+        plan = flex.optimise(
+            net[ids].mean(axis=0), flex_loads(first, sizes),
+            max_added_mw=assumptions()["maxAddedMw"]["value"],
+        )  # fmt: skip
+        if plan.problems:
+            raise RuntimeError(f"unsafe timetable for {first}: {plan.problems}")
+        out[month] = plan.change
+    return out
+
+
+def _other_groups(x: DayInput, expected: np.ndarray) -> dict[str, np.ndarray]:
+    """The same day if our guesses about the groups are wrong: their size, or their usual hours."""
+    assert x.actual is not None
+    cap = assumptions()["maxAddedMw"]["value"]
+    net = expected - x.before[:, SOLAR] - x.before[:, WIND]
+    usual = flex_loads(x.day, {})
+    scaled = {
+        name: flex_loads(x.day, {i["key"]: i["mw"] * k for i in assumptions()["loads"]})
+        for name, k in (("half", 0.5), ("double", 2.0))
+    }
+    flat = [flex.FlexLoad(g.key, np.full(24, g.usual.mean()), g.allowed, g.limit_mw) for g in usual]
+    return {
+        k: flex.optimise(net, v, max_added_mw=cap).change
+        for k, v in (scaled | {"flat": flat}).items()
+    }
 
 
 def _economics(s: dict[str, float], days_run: int, sizes: dict[str, float]) -> dict[str, Any]:
@@ -415,7 +486,10 @@ def _economics(s: dict[str, float], days_run: int, sizes: dict[str, float]) -> d
         return round(enabled_kw * cost_usd * rate / left, 1) if left > 0 else None
 
     cost = p["enableUsdPerKw"]
+    # What could be paid to users for each kWh they move, if ten years are enough to pay back.
+    ten = value - run - enabled_kw * cost["value"] * rate / 10
     return {
+        "roomForUsersBdtPerKwh": round(ten / (s["movedMwh"] * 1000 * year), 2),
         "enabledMw": round(enabled_kw / 1000),
         "setupBdt": round(enabled_kw * cost["value"] * rate),
         "runBdtPerYear": round(run),
@@ -463,7 +537,12 @@ def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
     first = max(8, (date(2026, 1, 1) - log.start).days)
     rows: list[dict[str, Any]] = []
     totals: dict[str, dict[str, float]] = {}
-    errors, simple = [], []
+    errors, simple, weekly = [], [], []
+    ahead = _timetables(log, sizes or {}, known=False)
+    after = _timetables(log, sizes or {}, known=True)
+    groups: dict[str, list[tuple[float, float]]] = {}
+    real_day = {"higherPeak": 0, "steeper": 0}  # the plan met these rules on the forecast only
+    better, share = 0, []  # days on which the plan beats the fixed rule; cut as part of the peak
     for i in range(first, len(log.hours)):
         if not log.complete[i]:
             continue
@@ -472,6 +551,7 @@ def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
         expected, real = forecast(x), x.actual.sum(axis=1)
         errors.append(np.abs(expected - real) / real)
         simple.append(np.abs(x.lags[-1] - real) / real)
+        weekly.append(np.abs(x.lags.mean(axis=0) - real) / real)
         loads = flex_loads(x.day, sizes or {})
         ours = _plan(x, expected, sizes or {}, 0.0)
         if ours.problems:
@@ -480,10 +560,21 @@ def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
             real - x.actual[:, SOLAR] - x.actual[:, WIND], loads,
             max_added_mw=assumptions()["maxAddedMw"]["value"],
         )  # fmt: skip
+        # The same planner without AI: it expects yesterday again, or the average of the last week.
+        plain = {
+            "yesterday": _plan(x, x.lags[-1], sizes or {}, 0.0),
+            "week": _plan(x, x.lags.mean(axis=0), sizes or {}, 0.0),
+        }
+        cuts = {}
         for name, change in (
-            ("plan", ours.change), ("rule", _rule_of_thumb(loads)), ("perfect", known.change)
+            ("plan", ours.change), ("rule", _rule_of_thumb(loads)),
+            ("betterRule", _rule_of_thumb(loads, *BETTER_RULE)),
+            ("perfect", known.change),
+            *((k, v.change) for k, v in plain.items()),
+            ("timetable", ahead[x.day.month]), ("bestTimetable", after[x.day.month]),
         ):  # fmt: skip
             s = _savings(change, x.actual)
+            cuts[name] = s["peakCutMw"]
             sums = totals.setdefault(name, {})
             for k, v in s.items():
                 sums[k] = sums.get(k, 0.0) + v
@@ -498,7 +589,25 @@ def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
                     }
                 )
             sums["worsePeakDays"] = sums.get("worsePeakDays", 0) + (s["peakCutMw"] < -1)
+        for name, change in _other_groups(x, expected).items():
+            s = _savings(change, x.actual)
+            groups.setdefault(name, []).append((s["peakCutMw"], s["outageAvoidedMwh"]))
+        after_plan = real + ours.change
+        real_day["higherPeak"] += bool(after_plan.max() > real.max() + 1)
+        real_day["steeper"] += bool(
+            np.abs(np.diff(after_plan)).max() > np.abs(np.diff(real)).max() + 1
+        )
+        better += cuts["plan"] > cuts["rule"] + 1
+        share.append(cuts["plan"] / real.max())
     n = len(rows)
+    by_month = []
+    for month in range(1, 13):
+        cut = [r["peakCutMw"] for r in rows if int(r["day"][5:7]) == month]
+        loads = flex_loads(date(2026, month, 1), sizes or {})
+        mw = sum(x.usual.max() for x in loads)
+        by_month.append(
+            {"month": month, "canMoveMw": round(mw), "peakCutMw": round(sum(cut) / len(cut))}
+        )
     real_days = log.hours[first:][log.complete[first:]]
     return {
         "days": n,
@@ -508,6 +617,9 @@ def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
         "bigCutDays": int((real_days[:, :, SHED].sum(axis=1) >= 1000).sum()),
         "forecastMapePct": round(float(100 * np.mean(errors)), 2),
         "yesterdayMapePct": round(float(100 * np.mean(simple)), 2),
+        "weekMapePct": round(float(100 * np.mean(weekly)), 2),
+        "betterThanRuleDays": better,
+        "peakCutPct": round(float(100 * np.mean(share)), 1),
         "methods": {
             name: {
                 "peakCutMw": round(s["peakCutMw"] / n),
@@ -525,6 +637,15 @@ def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
             }
             for name, s in totals.items()
         },
+        "realDay": real_day,
+        "otherGroups": {
+            k: {
+                "peakCutMw": round(sum(a for a, _ in v) / n),
+                "outageAvoidedGwh": round(sum(b for _, b in v) / 1000, 1),
+            }
+            for k, v in groups.items()
+        },
+        "months": by_month,
         "economics": _economics(totals["plan"], n, sizes or {}),
         "daily": rows,
         "profile": {
@@ -770,7 +891,7 @@ def today_input() -> tuple[DayInput, str] | None:
 
 
 def today_plan(
-    sizes: dict[str, float], wind_mw: float, limits: Limits = NO_LIMITS
+    sizes: dict[str, float], wind_mw: float, limits: Limits = NO_LIMITS, data_checked: bool = False
 ) -> dict[str, Any]:
     found = today_input()
     if found is None:
@@ -780,7 +901,7 @@ def today_plan(
             status_code=503,
         )
     x, read_at = found
-    out = build_plan(x, sizes, wind_mw, limits)
+    out = build_plan(x, sizes, wind_mw, limits, data_checked)
     live = _live()
     hours = (live or {}).get("days", {}).get(x.day.isoformat())
     if hours:  # what has been measured so far today, to compare with the forecast

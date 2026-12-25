@@ -7,8 +7,8 @@ and pgvector RAG documentation search.
 Outputs are **screening-level, not bankable**.
 
 - Team manual & full API runbook: [docs/TEAM_MANUAL.md](docs/TEAM_MANUAL.md)
-- Frontend integration checklist (Vercel repo): [docs/FRONTEND_CHANGES.md](docs/FRONTEND_CHANGES.md)
-- Design / source of truth: [docs/AEOLUS_Backend_Design_and_Handoff.md](docs/AEOLUS_Backend_Design_and_Handoff.md)
+- Old frontend checklist (history): [docs/FRONTEND_CHANGES.md](docs/FRONTEND_CHANGES.md)
+- First design (history; the API docs in `docs/api/` describe what runs): [docs/AEOLUS_Backend_Design_and_Handoff.md](docs/AEOLUS_Backend_Design_and_Handoff.md)
 - Frontend: the sibling `frontend/` folder of this package (Aeolus-AI)
 
 ## Stack

@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
+from app.core.errors import AppError
 from app.core.rate_limit import limiter
 from app.schemas.demand import PlanIn
 from app.services import demand_proof, demand_service
@@ -65,7 +66,7 @@ def plan(request: Request, body: PlanIn) -> dict[str, Any]:
 @router.post("/plan/csv", summary="The same plan as a table for a spreadsheet (no auth)")
 @limiter.limit("60/minute")
 def plan_csv(request: Request, body: PlanIn) -> Response:
-    return Response(demand_proof.as_csv(_make(body)), media_type="text/csv")
+    return Response(demand_proof.as_csv(_to_give_out(body)), media_type="text/csv")
 
 
 @router.post(
@@ -74,7 +75,7 @@ def plan_csv(request: Request, body: PlanIn) -> Response:
 )
 @limiter.limit("60/minute")
 def plan_event(request: Request, body: PlanIn) -> dict[str, Any]:
-    return demand_proof.as_event(_make(body))
+    return demand_proof.as_event(_to_give_out(body))
 
 
 @router.post("/plan/verify", summary="Was this plan made here, and is it unchanged? (no auth)")
@@ -83,8 +84,19 @@ def verify(request: Request, plan: dict[str, Any]) -> dict[str, bool]:
     return {"genuine": demand_service.is_genuine(plan)}
 
 
+def _to_give_out(body: PlanIn) -> dict[str, Any]:
+    made = _make(body)
+    if made["needsPerson"]:
+        raise AppError(
+            "Yesterday's data looks strange. A person must check it first.",
+            code="DATA_NOT_CHECKED", status_code=409,
+            details={"why": made["dataCheck"]["why"]},
+        )  # fmt: skip
+    return made
+
+
 def _make(body: PlanIn) -> dict[str, Any]:
     limits = demand_service.Limits(body.max_added_mw, tuple(body.blocked_hours))
     if body.day is None:
-        return demand_service.today_plan(body.sizes(), body.wind_mw, limits)
-    return demand_service.replay(body.day, body.sizes(), body.wind_mw, limits)
+        return demand_service.today_plan(body.sizes(), body.wind_mw, limits, body.data_checked)
+    return demand_service.replay(body.day, body.sizes(), body.wind_mw, limits, body.data_checked)

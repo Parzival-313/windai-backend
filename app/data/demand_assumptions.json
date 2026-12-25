@@ -34,7 +34,7 @@
       "months": [4, 5, 6, 7, 8, 9, 10],
       "usualShape": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.9, 1, 1, 1, 1, 1, 1, 0.9, 0.7, 0.5, 0],
       "allowedHours": [13, 14, 15, 16, 17, 18, 19, 20, 21, 22],
-      "basis": "3 % of the lowest estimate of the air-conditioning load (4,000 to 6,000 MW), rounded up. Rooms are cooled a little earlier.",
+      "basis": "About 4 % of the lowest estimate of the air-conditioning load (4,000 to 6,000 MW). Rooms are cooled a little earlier.",
       "source": "The Business Standard, 24 February 2025", "url": "https://www.tbsnews.net/bangladesh/energy/energy-adviser-warns-load-shedding-areas-excessive-ac-use-1077446"
     },
     {
@@ -87,7 +87,7 @@
     ],
     "businessPlanCostUsdPerMonth": 29,
     "firstYear": {"capitalUsd": 50000, "accounts": 19, "subscriptionsUsdPerMonth": 2832, "month12Usd": 3628, "breakEvenUsdPerMonth": 6250, "funnel": [["Companies on our list", 100], ["Real talks", 40], ["Demos", 15], ["Paid pilots", 5], ["First customers", 3]]},
-    "usd100m": {"managedMw": 15000, "enterprise": {"count": 1000, "usdPerMonth": 1500}, "business": {"count": 3000, "usdPerMonth": 199}, "studies": {"count": 500, "usd": 3500}},
+    "usd100m": {"managedMw": 0, "enterprise": {"count": 2500, "usdPerMonth": 1500}, "business": {"count": 15000, "usdPerMonth": 199}, "studies": {"count": 5500, "usd": 3500}},
     "prospects": [
       ["Wind developers", 35],
       ["Energy consultants", 25],

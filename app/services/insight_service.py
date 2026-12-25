@@ -189,7 +189,7 @@ def score_site(db: Session, site: Site) -> SiteScoreOut:
     used = [p for p in parts if p.score is not None]
     total = sum(p.score * p.weight for p in used) / sum(p.weight for p in used)
     cautions = list(study_grid.problems_at(lat, lon))
-    if cell is not None and cautions:
+    if cell is not None and any(c != study_grid.NIJHUM_DWIP_WARNING for c in cautions):
         total = min(total, 40)  # a ruled-out place cannot score well on wind alone
     if cell is None and study_grid.in_bangladesh(lat, lon):
         cautions.append("On land or at the shoreline: land use and houses are not checked.")

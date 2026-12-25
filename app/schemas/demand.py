@@ -24,6 +24,10 @@ class PlanIn(CamelModel):
         default_factory=list, max_length=24, description="Hours in which no load may be added"
     )
 
+    data_checked: bool = Field(
+        default=False, description="A person looked at yesterday's strange data and accepts it"
+    )
+
     def sizes(self) -> dict[str, float]:
         keys = ("irrigation", "rickshaws", "cooling", "industry")
         return {k: v for k in keys if (v := getattr(self, k)) is not None}

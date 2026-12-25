@@ -285,6 +285,10 @@ def fill(text: str, values: dict[str, str], *, html: bool = False) -> str:
     return _TOKEN.sub(value, text)
 
 
+def _shows_team(sections: list[dict[str, Any]]) -> bool:
+    return any(s["visual"] in ("team", "pitch-thanks") for s in sections if not s["hidden"])
+
+
 def public_doc(doc: dict[str, Any], values: dict[str, str]) -> dict[str, Any]:
     sections = [
         {
@@ -297,7 +301,10 @@ def public_doc(doc: dict[str, Any], values: dict[str, str]) -> dict[str, Any]:
         for s in doc["sections"]
         if not s["hidden"]
     ]
-    return {**doc, "tagline": fill(doc["tagline"], values), "sections": sections}
+    team = doc["team"]
+    if not _shows_team(sections):  # the cover still needs the names, nobody needs the rest
+        team = [m | {"email": "", "photoId": None, "org": "", "work": ""} for m in team]
+    return {**doc, "tagline": fill(doc["tagline"], values), "sections": sections, "team": team}
 
 
 def count_view(db: Session) -> None:

@@ -31,7 +31,7 @@ Tools today (all act **only on the logged-in user's data**):
 | `create_site` | Creates a site. Arguments are flat: `lat`, `lon` (required), `name`, `radius`, `count`, `model`, `layout_dir` (snake_case). Bad input → a tool error (`isError: true`) naming the field | **yes** |
 | `get_site_resource` (S7) | Wind resource of one of your sites (same values as `GET /api/v1/sites/{id}/resource`, plus `status: "ok"`). Give **either** `site_id` (from `list_sites`) **or** `site_name`: the exact site name, any case (`Cox's Bazar`), or a seeded reference code (`cox_bazar`). No match or several matches → a tool error | no |
 
-Coming later (not on the server yet; the agent will not see them until then):
+Added later, and on the server now (14 tools in all, see section 9):
 
 | Step | Tools |
 |---|---|
@@ -145,9 +145,8 @@ chat, an issue or a pull request.
    docker compose exec api python -m app.cli seed-sites
    ```
 
-3. In the MCP Servers list `aeolus-local` shows as connected / enabled with **4 tools**:
-   `list_sites`, `list_turbine_classes`, `create_site`, `get_site_resource` (`estimate_yield`
-   and the S8 tools come later). If it shows an
+3. In the MCP Servers list `aeolus-local` shows as connected / enabled with **14 tools**, among them:
+   `list_sites`, `list_turbine_classes`, `create_site`, `get_site_resource` (section 9 lists the rest). If it shows an
    error, see section 7.
 
 ## 6. Three test prompts
@@ -158,7 +157,7 @@ Type these to the Antigravity agent. Approve the tool call when it asks (Ask mod
 |---|---|---|---|
 | 1 | `list the sites` | The agent calls `list_sites` and lists your sites by name (e.g. the 10 seeded ones, including "Cox's Bazar"). Result: `status` `ok`, `count` = number of sites. If you have no sites, it says so (`count` 0). | Same |
 | 2 | `show the resource for cox_bazar` | The agent calls `get_site_resource` (with `site_name` `cox_bazar` or `Cox's Bazar`, or with the `site_id` it found via `list_sites`) and reports for the "Cox's Bazar" site: mean wind speed ≈ 4.31 m/s, Weibull k ≈ 2.15 (A ≈ 4.84 m/s), the matched reference `cox_bazar`, plus the disclaimer "demo screening data, not bankable". Needs `seed-sites`; without it the tool error says the site does not exist and the agent must say so, not invent values. | Same |
-| 3 | `estimate the yield for cox_bazar` | **No such tool yet.** The agent says there is no yield tool and gives **no yield numbers** (it may show the wind resource from `get_site_resource`, but no AEP or capacity factor). | The agent calls `estimate_yield`: physics AEP (MWh) and capacity factor, the ML-corrected capacity factor, and the caveat that the ML value is an upper-range scenario learned from US sites on a small demo dataset. |
+| 3 | `estimate the yield for cox_bazar` | The agent calls `estimate_yield` (this was not possible in the first version). | The agent calls `estimate_yield`: physics AEP (MWh) and capacity factor, the ML-corrected capacity factor, and the caveat that the ML value is an upper-range scenario learned from US sites on a small demo dataset. |
 
 If the agent answers #3 with AEP or capacity-factor numbers today, or #2 with numbers that differ from the tool result, that is a failure (it invented them):
 report it to Shadman with the agent's answer. If a tool returns `status` `not_available`, the
@@ -202,7 +201,7 @@ docker compose run --rm api pytest
 
 ## 9. Site design update (appended 2026-12-18): 14 tools, seven new
 
-The AI site-design feature adds six tools to `http://localhost:8000/mcp`. **The server now lists
+The AI site-design feature adds seven tools to `http://localhost:8000/mcp`. **The server now lists
 14 tools**: the 7 above plus `suggest_site_locations`, `check_location` (added 2026-12-24), `suggest_site_changes`,
 `create_best_site`, `create_site_variant`, `merge_sites`, `propose_delete_site`. Earlier sections
 were written for 4 and 7 tools; nothing above was changed.

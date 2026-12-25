@@ -47,13 +47,14 @@ def _page(
 ) -> ShowcaseOut:
     live = showcase_live.collect(request.app, db)
     published = showcase_service.version(db, row.published_number) if row.published_number else None
+    public = showcase_service.public_doc(doc, live["values"])
     return ShowcaseOut(
-        doc=showcase_service.public_doc(doc, live["values"]),
+        doc=public,
         live=live,
         access=showcase_service.access_out(row),
         version=row.published_number,
         published_at=published.created_at if published else None,
-        photos=showcase_service.photos_of(db, doc),
+        photos=showcase_service.photos_of(db, public),
         changelog=[_version(v) for v in showcase_service.versions(db, 20)],
         preview=preview,
     )

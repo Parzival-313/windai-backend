@@ -45,6 +45,7 @@ def test_payback_and_scale_arithmetic(year):
     income = e["usd100mManagedMw"] * 1000 * e["feeBdtPerKwYear"]
     assert income / a["programme"]["bdtPerUsd"]["value"] == pytest.approx(100e6, rel=0.01)
     assert sum(e["usd100mMix"].values()) == pytest.approx(100e6, rel=0.01)
+    assert e["usd100mMix"]["managed"] == 0  # the business plan counts on wind checks only
     own = a["business"]["teamBdtPerYear"] + e["breakEvenMw"] * 1000 * e["ownCostBdtPerKwYear"]
     assert e["breakEvenMw"] * 1000 * e["feeBdtPerKwYear"] == pytest.approx(own, rel=0.02)
 
@@ -168,3 +169,25 @@ def test_the_picture_of_the_year_agrees_with_the_test_year():
     assert sum(days) == pytest.approx(alone["methods"]["plan"]["outageGwh"], rel=0.01)
     assert sum(p["perThousand"].values()) == pytest.approx(1000, abs=0.1)
     assert max(p["monthPeakMw"]) < d.facts()["recordMw"]
+
+
+def test_the_page_can_show_both_cases_of_spare_oil_and_a_plan_made_in_the_evening():
+    w = p.saved()
+    strict, m = w["noSpareOilGwh"], w["methods"]
+    assert strict["wind"] == m["wind"]["outageAvoidedGwh"]  # wind moves nothing
+    assert strict["both"] < strict["careful"] < strict["wind"] and strict["move"] < 0
+    assert w["madeAtEight"]["missPctAtMidnight"] < w["madeAtEight"]["missPct"] < 5
+    assert abs(m["early"]["peakCutMw"] - m["both"]["peakCutMw"]) < 20
+
+
+def test_a_plan_on_strange_data_is_not_given_out_until_a_person_looked(client):
+    day = next(x.day for x in p._usable() if not d.data_check(x)["ok"]).isoformat()
+    ask = {"day": day}
+    plan = client.post("/api/v1/demand/plan", json=ask).json()
+    assert plan["needsPerson"] and plan["signature"] is None
+    for path in ("csv", "event"):
+        r = client.post(f"/api/v1/demand/plan/{path}", json=ask)
+        assert r.status_code == 409 and r.json()["error"]["code"] == "DATA_NOT_CHECKED"
+    ask["dataChecked"] = True
+    assert client.post("/api/v1/demand/plan", json=ask).json()["signature"]
+    assert client.post("/api/v1/demand/plan/event", json=ask).status_code == 200

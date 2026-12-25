@@ -1,6 +1,6 @@
-# AEOLUS (WindAI) Platform Overview
+# Aeolus AI: overview
 
-AEOLUS is a screening-level wind resource and energy assessment backend for Bangladesh. It helps engineers and planners rapidly evaluate candidate onshore, coastal, and offshore wind farm sites before commissioning bankable field campaigns.
+Aeolus AI (short: AEOLUS) is a screening-level wind resource and energy assessment backend for Bangladesh. It helps engineers and planners rapidly evaluate candidate onshore, coastal, and offshore wind farm sites before commissioning bankable field campaigns.
 
 ## Study Region and Screening Workflow
 

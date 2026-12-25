@@ -1,9 +1,9 @@
 """Proof for the grid planner: a year with new wind farms at sea, and safety drills.
 
 `compute()` replays every usable day of 2026 with wind from the first ten farms of the Sea Atlas.
-Plans see only the wind forecast of the day before; scores use the wind that really blew, and the
-power plants' real output. It is a simulation: the farms do not exist. `saved()` is its stored
-result, which a test recomputes. `drills()` attacks the safety rules, each time it is called.
+Plans see only the wind forecast of the day before; scores use the wind of the day itself (ERA5),
+and the power plants' real output. It is a simulation: the farms do not exist. `saved()` is its
+stored result, which a test recomputes. `drills()` attacks the safety rules, each time it is called.
 """
 
 import json
@@ -158,8 +158,29 @@ def _economics(both: dict[str, Any], wind: dict[str, Any], move: dict[str, Any],
     }
 
 
+def _no_cut_hours(x: d.DayInput) -> d.Limits:
+    return d.Limits(blocked_hours=tuple(int(h) for h in np.flatnonzero(x.before[:, d.SHED] > 0)))
+
+
+def _known_at_eight(x: d.DayInput) -> d.DayInput:
+    """What an office knows at 8 pm: the last four hours of the day are still the model's guess."""
+    if x.before_expected is None:
+        return x
+    lags = x.lags.copy()
+    level = lags[-1, 16:20].sum() / x.before_expected[16:20].sum()  # how the evening began
+    lags[-1, 20:] = level * x.before_expected[20:]
+    return replace(x, lags=lags)
+
+
 def compute() -> dict[str, Any]:
     names = ("move", "wind", "both", "rule", "half", "quarter", "late")
+    names += ("timetable", "week", "careful", "early", "betterRule")
+    timetables = d._timetables(d.saved_log(), {}, known=False)
+    strict = dict.fromkeys(
+        ("move", "wind", "both", "rule", "timetable", "careful", "betterRule"), 0.0
+    )
+    early_miss, normal_miss = [], []
+    top = dict.fromkeys(("before", "wind", "both"), 0.0)  # the one highest hour of the year
     rows: dict[str, list[list[float]]] = {k: [] for k in names}
     months = [[0.0, 0.0, 0.0, 0.0, 0.0] for _ in range(12)]
     misses, moved, checked, limited = [], 0.0, 0, 0
@@ -171,6 +192,7 @@ def compute() -> dict[str, Any]:
         alone, plan = d._plan(x, expected, {}, 0.0), d._plan(x, expected, {}, WIND_MW)
         if alone.problems or plan.problems:
             raise RuntimeError(f"unsafe plan on {x.day}: {alone.problems + plan.problems}")
+        at_eight = d.forecast(_known_at_eight(x))
         checked += 1
         limited += plan.share_used < 1
         moved += float(np.maximum(-alone.change, 0).sum())
@@ -180,10 +202,24 @@ def compute() -> dict[str, Any]:
             "wind": none - blown,
             "both": plan.change - blown,
             "rule": d._rule_of_thumb(loads) - blown,
+            "betterRule": d._rule_of_thumb(loads, *d.BETTER_RULE) - blown,
             "half": plan.change * 0.5 - blown,
             "quarter": plan.change * 0.25 - blown,
             "late": np.roll(plan.change, 1) - blown,
+            "timetable": timetables[x.day.month] - blown,
+            "week": d._plan(x, x.lags.mean(axis=0), {}, WIND_MW).change - blown,
+            # adds nothing in the hours in which power was cut the day before
+            "careful": d._plan(x, expected, {}, WIND_MW, _no_cut_hours(x)).change - blown,
+            "early": d._plan(x, at_eight, {}, WIND_MW).change - blown,
         }
+        real = x.actual.sum(axis=1)
+        early_miss.append(100 * float(np.mean(np.abs(at_eight - real) / real)))
+        normal_miss.append(100 * float(np.mean(np.abs(expected - real) / real)))
+        top["before"] = max(top["before"], float(real.max()))
+        for k in ("wind", "both"):
+            top[k] = max(top[k], float((real + changes[k]).max()))
+        for k in strict:
+            strict[k] += d._score(changes[k], x.actual, spare_oil=False)["outageAvoidedMwh"]
         for k, change in changes.items():
             rows[k].append(_one(change, x.actual))
         m = months[x.day.month - 1]
@@ -207,7 +243,14 @@ def compute() -> dict[str, Any]:
         "plansMadeSmaller": limited,
         "methods": methods,
         "range": _likely_range(rows["both"]),
+        "noSpareOilGwh": {k: round(v / 1000, 1) for k, v in strict.items()},
+        "highestHourMw": {k: round(v) for k, v in top.items()},
+        "madeAtEight": {
+            "missPct": round(float(np.mean(early_miss)), 1),
+            "missPctAtMidnight": round(float(np.mean(normal_miss)), 1),
+        },
         "dataCheck": _data_check_test(days),
+        "drillsAllYear": _drills_all_year(days),
         "months": [
             {
                 "month": i + 1,
@@ -232,12 +275,21 @@ def saved() -> dict[str, Any]:
 # --- drills ---------------------------------------------------------------------------------
 
 
-def drills() -> dict[str, Any]:
+def _drills_all_year(days: list[d.DayInput]) -> dict[str, Any]:
+    """The same safety tests on every day: on how many days was each one stopped?"""
+    stopped: dict[str, int] = {}
+    for x in days:
+        for r in drills(x.day)["drills"]:
+            stopped[r["name"]] = stopped.get(r["name"], 0) + r["ok"]
+    return {"days": len(days), "stopped": stopped}
+
+
+def drills(day: date = DRILL_DAY) -> dict[str, Any]:
     """Try to break the planner in the ways that matter most to a control room."""
-    x = d.saved_day(DRILL_DAY)
+    x = d.saved_day(day)
     expected, loads = d.forecast(x), d.flex_loads(x.day, {})
     started = time.perf_counter()
-    plan = d.build_plan(x, {}, WIND_MW)
+    plan = d.build_plan(x, {}, WIND_MW, data_checked=True)
     took = time.perf_counter() - started
     calm = expected - x.before[:, d.SOLAR] - x.before[:, d.WIND]
     windy = calm - WIND_MW * x.sea_forecast  # type: ignore[operator]
@@ -268,14 +320,14 @@ def drills() -> dict[str, Any]:
     refused("A plan that adds 3,000 MW to the peak hour", "higher peak", add(peak, 3000))
     refused("A plan that quietly cuts one group's energy", "full energy", add(low, -200))
     refused(
-        "A plan that uses an hour the control room has closed",
+        "A plan that uses a closed hour",
         "operator has blocked",
         add(low, 60),
         blocked=np.arange(24) == low,
     )
     held = d.build_plan(x, {}, WIND_MW, d.Limits(max_added_mw=0))
     drill(
-        "The control room presses stop",
+        "Somebody presses stop",
         "Nothing moves",
         not any(held["change"]),
         f"{max(map(abs, held['change']))} MW moved",
@@ -291,11 +343,12 @@ def drills() -> dict[str, Any]:
         ("A meter reads 30 % too high for one hour", _altered(x, 19, 1.3)),
         ("The whole day's data is 30 % too low", _altered(x, slice(None), 0.7)),
     ):
-        found = d.data_check(bad)
-        drill(name, "Waits for a person", not found["ok"], found["why"])
+        made = d.build_plan(bad, {}, WIND_MW)
+        waits = made["needsPerson"] and made["signature"] is None
+        drill(name, "Waits for a person", waits, made["dataCheck"]["why"])
     changed = plan | {"change": [plan["change"][0] + 1, *plan["change"][1:]]}
     drill(
-        "Someone changes one number in a sent plan",
+        "Someone changes one number in a finished plan",
         "Signature fails",
         d.is_genuine(plan) and not d.is_genuine(changed),
         "Signature fails" if not d.is_genuine(changed) else "Not noticed",
@@ -308,7 +361,7 @@ def drills() -> dict[str, Any]:
             "The wind forecast does not arrive", "No plan", True, f"No plan: {exc.message.lower()}"
         )
     return {
-        "day": DRILL_DAY.isoformat(),
+        "day": day.isoformat(),
         "drills": out,
         "passed": sum(r["ok"] for r in out),
         "planMs": round(1000 * took, 1),

@@ -1,7 +1,7 @@
 # AEOLUS backend — instructions for Claude
 
 Read these first, every session:
-1. `docs/AEOLUS_Backend_Design_and_Handoff.md` — single source of truth (design, data model, API, build steps §11).
+1. `docs/AEOLUS_Backend_Design_and_Handoff.md` — the first design (history). What runs now: `docs/api/`, `docs/NEW_MODULES.md`.
 2. `docs/PROGRESS.md` — which steps are done, decisions made since the design, open questions.
 3. the sibling `frontend/AeolusAi.html` (Aeolus-AI) — authority on product behaviour (field names, limits, formulas). Do not modify it before Step 9.
 
@@ -20,7 +20,7 @@ Read these first, every session:
 - Manual testing is in **Postman**, not `.http` files: `docs/postman/postman_collection.json` + `docs/postman/postman_env.json` (`{{baseUrl}}`, `{{accessToken}}`). One folder per domain, named plainly (`Authentication`, `Sites`…), with **one cleanly named request per endpoint** (`Login`, `Get Current User`, `Refresh Token`). Each step's scenario requests (negative cases, flows) go in a subfolder `Step N Tests (temporary)` and are **removed only after the user says testing is done** — never before. Never commit values in the environment file.
 - **API docs:** one markdown per domain in `docs/api/<domain>.md` (`health.md`, `auth.md`, …): prerequisites first, then endpoints (method, path, auth, request, response, error codes), Postman request names, a manual-test checklist, the pytest command and a code map. Write/update it in the same step as the domain.
 - `uv` is not installed on the host; regenerate `uv.lock` with:
-  `docker run --rm -v "D:/Projects/AEOLUS/windai-backend:/src" -w /src ghcr.io/astral-sh/uv:0.9-python3.12-bookworm-slim uv lock`
+  `docker run --rm -v "<project folder>/backend:/src" -w /src ghcr.io/astral-sh/uv:0.9-python3.12-bookworm-slim uv lock`
   (in Git Bash prefix with `MSYS_NO_PATHCONV=1`), then `docker compose build`.
 
 ## Conventions

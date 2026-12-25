@@ -43,7 +43,7 @@ class ChatAgent:
 
 
 ABOUT = (
-    "About AEOLUS: a wind-farm planning tool for Bangladesh with a 2D map and a 3D digital twin. "
+    "About Aeolus AI: a wind-farm planning tool for Bangladesh with a 2D map and a 3D twin. "
     "It estimates energy two ways: a conservative physics estimate (ERA5 wind for "
     "each ~5 km sea cell, or the nearest of 10 reference points on land, plus a turbine power "
     "curve), and an upper-range "
@@ -119,16 +119,16 @@ AGENTS: dict[str, ChatAgent] = {
             "demand response, shifting load, irrigation or rickshaw charging times",
             "You simulate demand response for Bangladesh's grid with plan_demand. Say which hours "
             "to use less and more, and the peak cut. Say that it is a simulation from public "
-            "data, that the government and its grid company decide, and that AEOLUS switches "
-            "nothing. Moving load "
-            "does not by itself cut CO2, because coal plants often fill the night.",
+            "data, that the government and its grid company decide, and that Aeolus AI switches "
+            "nothing. Moving load does not by itself "
+            "cut CO2, because coal plants often fill the night.",
             ("plan_demand",),
         ),
         ChatAgent(
             "docs",
             "Knowledge agent",
-            "how AEOLUS works: methods, data sources, assumptions, accuracy, limits",
-            "You explain how AEOLUS works from the documentation below, citing the source file "
+            "how Aeolus AI works: methods, data sources, assumptions, accuracy, limits",
+            "You explain how Aeolus AI works from the documentation below, citing the source file "
             "names. If the documentation does not cover it, say so.\n" + ABOUT,
             uses_docs=True,
         ),
@@ -147,13 +147,13 @@ AGENTS: dict[str, ChatAgent] = {
             "anything the others do not cover",
             "You answer general questions helpfully and directly, on any subject. You have no "
             "internet access: for news, prices or anything recent, say your knowledge may be out "
-            "of date. If asked who you are, you are the AEOLUS assistant.\n" + ABOUT,
+            "of date. If asked who you are, you are the Aeolus AI assistant.\n" + ABOUT,
         ),
     )
 }
 
 _COMMON = (
-    "You are the AEOLUS assistant. Reply in the language of the user's last message. Lead with "
+    "You are the Aeolus AI assistant. Reply in the language of the user's last message. Lead with "
     "the answer, be concise, and use Markdown (short lists or a table) when it helps.\n"
     "Project numbers come only from tool results: call the tools, never estimate or invent "
     "figures. Costs, prices, revenue and returns of a project come only from get_financials, in "
@@ -233,7 +233,7 @@ def recent_messages(messages: Sequence[ChatMessage]) -> list[ChatMessage]:
 # --- routing ------------------------------------------------------------------------------
 
 _ROUTER_PROMPT = (
-    "You are the main agent of AEOLUS, a wind-farm planning tool. Pick the specialist(s) for the "
+    "You are the main agent of Aeolus AI, a wind-farm planning tool. Pick the specialists for the "
     "user's LAST message; earlier messages are context for follow-ups.\n"
     + "\n".join(f"- {a.id}: {a.routes}" for a in AGENTS.values())
     + '\nReply with JSON only: {"agents": ["id"]}. Use one agent unless the message clearly asks '

@@ -44,6 +44,15 @@ SUNDARBANS = {"south": 21.3, "east": 89.9}
 SUNDARBANS_WARNING = (
     "In or next to the Sundarbans, a World Heritage mangrove forest: do not build here."
 )
+# Nijhum Dwip marine protected area (2019, 3,188 km2, made for hilsa and dolphins). The outer
+# corners as printed on the map in "Nijhum Dwip MPA for Balancing Biodiversity" (BIMRAD).
+# The coast side is simplified. We have not read which uses the law allows inside.
+NIJHUM_DWIP = {"south": 21.65, "north": 22.07, "west": 90.40, "east": 91.28}
+NIJHUM_DWIP_WARNING = (
+    "In or at the edge of the Nijhum Dwip marine protected area (fish and dolphins): "
+    "ask for permission before anything else."
+)
+HALF_CELL = 0.025  # degrees: a square counts if any part of it lies in the area
 # How much energy each priority may give up against the best cell. 5 % is about what the 2 %
 # error of the wind data does to the energy, so closer results are a tie on wind alone.
 TOLERANCE: dict[str, float] = {
@@ -57,7 +66,7 @@ SPACING_KM = 25.0
 
 NOT_CHECKED = (
     "Not checked: seabed soil, shipping lanes, fishing, protected areas other than the "
-    "Sundarbans, military zones, and grid connection."
+    "Sundarbans and Nijhum Dwip, military zones, and grid connection."
 )
 
 # Coastal places people name; approximate town or island centres (lat, lon).
@@ -341,4 +350,10 @@ def problems_at(lat: float, lon: float) -> Sequence[str]:
         out.append(f"Only {cell['border_km']:.0f} km from the Indian or Myanmar sea border.")
     if lat > SUNDARBANS["south"] and lon < SUNDARBANS["east"]:
         out.append("Next to the Sundarbans World Heritage forest: permission is unlikely.")
+    area = NIJHUM_DWIP
+    if (
+        area["south"] - HALF_CELL < lat < area["north"] + HALF_CELL
+        and area["west"] - HALF_CELL < lon < area["east"] + HALF_CELL
+    ):
+        out.append(NIJHUM_DWIP_WARNING)
     return out

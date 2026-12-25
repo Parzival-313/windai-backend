@@ -423,3 +423,20 @@ def test_the_41_percent_can_be_followed_step_by_step(client, auth_headers):
         assert part in steps, part
     for place in ("problem", "proof-map", "impact", "evidence", "claims-check", "matrix-texts"):
         assert '"#plant-gap"' in sections[place]["body"], place
+
+
+def test_a_hidden_team_section_hides_emails_and_photos_too():
+    person = {"id": "a", "name": "Ann", "role": "Lead", "email": "a@b.co", "photoId": "x"}
+    person |= {"org": "Uni", "work": "All"}
+    section = {"id": "t", "title": "T", "lead": "", "body": "", "diagram": "", "visual": "team"}
+    doc = {"tagline": "", "team": [person], "sections": [section | {"hidden": False}]}
+    assert showcase_service.public_doc(doc, {})["team"] == [person]
+    doc["sections"][0]["hidden"] = True
+    shown = showcase_service.public_doc(doc, {})["team"][0]
+    assert shown["name"] == "Ann" and not any(shown[k] for k in ("email", "photoId", "org", "work"))
+
+
+def test_a_number_that_cannot_be_written_breaks_its_block_and_not_the_page():
+    blocks = {"mcp": {"count": 3, "servers": [1]}, "grid": {"year": None}}
+    values = showcase_live._safe_values(blocks)
+    assert values["live.mcpTools"] == "3" and blocks["grid"] is None

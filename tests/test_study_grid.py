@@ -71,7 +71,8 @@ def test_every_result_keeps_the_limits(db, admin_user, priority):
         cell = study_grid.cell_at(c.lat, c.lon)
         assert cell["depth_min_m"] >= 5 and cell["depth_max_m"] <= 50
         assert cell["border_km"] >= 10 and cell["coast_km"] >= 5
-        assert not c.notes
+        # permission needed there, but not ruled out
+        assert set(c.notes) <= {study_grid.NIJHUM_DWIP_WARNING}
     best = max(c.metrics.physics_cf for c in out.candidates)
     allowed = 1 - study_grid.TOLERANCE[priority] - 0.01
     assert out.candidates[0].metrics.physics_cf >= best * allowed
@@ -169,3 +170,10 @@ def test_a_place_with_its_coordinates_is_not_a_conflict(db, admin_user):
     args = {"near": "Kutubdia", "lat": 21.83, "lon": 91.85}
     out = design_tools.execute(db, admin_user, "suggest_site_locations", args)
     assert out["candidates"] and out["search"]["strongest_wind_ms"] >= 5.7
+
+
+def test_warns_about_the_nijhum_dwip_protected_area():
+    warning = study_grid.NIJHUM_DWIP_WARNING
+    assert warning in study_grid.problems_at(21.875, 91.125)  # well inside
+    assert warning in study_grid.problems_at(22.075, 91.225)  # the square crosses the edge
+    assert warning not in study_grid.problems_at(21.475, 91.725)  # near Cox's Bazar

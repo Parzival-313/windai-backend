@@ -96,7 +96,11 @@ def test_virtual_plant_answers_the_whole_question(client, db):
     r = client.post(PLANT, json=ask)
     assert r.status_code == 200, r.text
     p = r.json()
-    assert p["disclaimer"] and p["warnings"] == [] and p["name"] == at["name"]
+    assert (
+        p["disclaimer"]
+        and p["warnings"] == [study_grid.NIJHUM_DWIP_WARNING]
+        and p["name"] == at["name"]
+    )
     assert p["turbines"] == len(p["layout"]["xy"]) == 20
     assert p["yield"]["capacityMw"] == pytest.approx(124)
     assert p["yield"]["physicsMwh"] < p["yield"]["aiMwh"]

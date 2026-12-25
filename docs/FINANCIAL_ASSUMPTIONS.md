@@ -41,4 +41,4 @@ LCOE = ( Capex + sum_{t=1..N} Opex_t / (1 + r)^t ) / ( sum_{t=1..N} E_t / (1 + r
 - **Zero or non-positive AEP (`aep_mwh <= 0`):** Never divide by zero. `lcoe_bdt_per_mwh` is `null` with an explicit `lcoe_note` explaining why LCOE is undefined. `npv_bdt` is still computed (`E_t = 0.0`, `Revenue_t = 0.0`, `Opex_t = fixed_opex_bdt_per_mw_year * capacity_mw`).
 - **Zero discount rate (`discount_rate == 0.0`):** `(1 + 0)^t = 1.0`, yielding undiscounted cash-flow and energy sums.
 - **Physics vs ML side by side:** Both `physics` (conservative screening estimate) and `ml` (upper-range scenario learned from 30 US farms, not a prediction or bankable forecast) are always computed and returned side by side, together with the echoed `assumptions`, `assumption_label`, `ml_caveat`, and `disclaimer: "demo screening data, not bankable"`.
-- **Excluded metrics:** IRR (optional `OPT2`) and DSCR (out of scope) are not computed or exposed.
+- **IRR** is computed and returned (`irr`). **DSCR** is out of scope and not computed.

@@ -98,6 +98,10 @@ All fields are optional; these are the defaults. `priority`: `balanced`, `energy
 The default prices are what the Cox's Bazar plant on land was paid, not sea prices. The answer holds `searched`, `suitable`,
 `excluded` and three `places`, each with `yield` (physics, AI and its range), `monthMs`, `costBdt` and `money` (cost per unit, IRR).
 
+### `POST /plant` (public)
+One virtual wind plant: `lat`, `lon`, turbine class and count in; layout, energy with its range, cost, nine money cases and the
+break-even price out. Saves nothing. 240 calls a minute. 422 on land, in the Sundarbans or outside the data.
+
 ### `GET /suggestions`
 Query: the search fields above, `metric`, `model`, `count` (1–80), `targetMw`,
 `budgetBdt`, `capexBdtPerMw`, `limit` (1–10).
@@ -245,7 +249,7 @@ docker compose run --rm api pytest tests/test_mcp_site_design.py tests/test_agen
 
 | File | What |
 |---|---|
-| `app/mcp_server.py` | six MCP tools (`_design_call`) |
+| `app/mcp_server.py` | seven MCP tools (`_design_call`) |
 | `app/agents/tools.py` | ToolBox design functions; `site_action` → `RunRecord.actions` |
 | `app/agents/handoff_agent.py` | `design_agent`, triage route, `HandoffOut.site_actions` |
 

@@ -32,7 +32,7 @@ docker compose build --build-arg INSTALL_AGENTS=1 api worker
 docker compose up -d
 docker compose logs api --tail 30
 ```
-Good: logs end with `Uvicorn running on http://0.0.0.0:8000`, no traceback. (Without `INSTALL_AGENTS=1` everything
+Good: logs end with `Uvicorn running on http://0.0.0.0:8000`, no traceback. (`docker-compose.yml` sets `INSTALL_AGENTS=1`. With `INSTALL_AGENTS=0` everything
 works except the 3 agent routes, which answer `503 AGENTS_UNAVAILABLE`: also correct.)
 
 ### A2. Health
@@ -48,7 +48,7 @@ docker compose exec api python -m app.cli create-admin
 docker compose exec api python -m app.cli seed-sites
 docker compose exec api python -m app.cli ingest-docs     # needs GEMINI_API_KEY; optional
 ```
-Good: "Admin created", "Seed complete: 10 created", "9 markdown files".
+Good: "Admin created", "Seed complete: 10 created", "10 markdown files".
 
 ### A4. Token
 ```powershell
@@ -103,7 +103,7 @@ Transport "Streamable HTTP", header `Authorization: Bearer <TOKEN>`, Connect, Li
 
 | URL | Tools |
 |---|---|
-| http://localhost:8000/mcp | 7 |
+| http://localhost:8000/mcp | 14 (7 + 7 site-design tools) |
 | http://localhost:8000/mcp/graph | 4 |
 | http://localhost:8000/mcp/lakehouse | 6 |
 | http://localhost:8000/mcp/forecast | 2 |
@@ -183,7 +183,7 @@ uv sync --extra agents
 uv run pytest -q
 uv run ruff check app tests scripts
 ```
-Good: all tests pass (about 720), ruff "All checks passed!". Tests use fake models and a throwaway database.
+Good: all tests pass (over 1,000), ruff "All checks passed!". Tests use fake models and a throwaway database.
 
 ### A15. ML pipeline (separate from the API; optional)
 ```powershell
@@ -206,7 +206,7 @@ The frontend already points at `https://aeolus-api.onrender.com/api/v1` when not
 `aeolus-api` (as `render.yaml` does) or change `HOSTED_API_BASE` in `frontend/js/api.js`.
 
 ### B1. Push to GitHub
-Repo https://github.com/izaz-omne/Aeolus-AI, branch `dev` (link form: https://github.com/izaz-omne/Aeolus-AI/tree/dev).
+Repo https://github.com/izaz-omne/Aeolus-AI, branch `feat/online-ready` (link form: https://github.com/izaz-omne/Aeolus-AI/tree/feat/online-ready). Never push to `dev`: see `docs/HOSTING.md`.
 Put `backend/` and `frontend/` in the repo (or two repos). Check `git status` shows no `.env`, no `data/` files, no `*.pkl`.
 (`.gitignore` already excludes them; the small Delta lakehouse in `backend/app/data/lake/` IS meant to be committed.)
 
@@ -221,7 +221,7 @@ Put `backend/` and `frontend/` in the repo (or two repos). Check `git status` sh
 2. Fill the prompts: `DATABASE_URL` (Neon string), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `GROQ_API_KEY`, `GEMINI_API_KEY`,
    `CORS_ORIGINS` (your Vercel URL, e.g. `https://aeolusai.vercel.app`, no trailing slash, no `*`).
    `JWT_SECRET` is generated for you. Leave `NEO4J_*` empty unless you use Aura.
-3. Agent libraries: add the environment variable `INSTALL_AGENTS=1` (Render passes environment variables to the Docker build as build arguments; the Dockerfile reads `ARG INSTALL_AGENTS`), then redeploy.
+3. Agent libraries: do not switch them on in the free plan, it has too little memory (`docs/HOSTING.md`). With a bigger plan, add the environment variable `INSTALL_AGENTS=1` (Render passes environment variables to the Docker build as build arguments; the Dockerfile reads `ARG INSTALL_AGENTS`), then redeploy.
    Memory: the free instance has 512 MB; importing the three agent libraries adds about 90 MB at idle (measured 177 -> 263 MB
    without load). If Render reports out-of-memory, leave `INSTALL_AGENTS` unset: everything else keeps working and the
    three agent routes answer `503 AGENTS_UNAVAILABLE` (the screens show that message).
@@ -239,7 +239,7 @@ Put `backend/` and `frontend/` in the repo (or two repos). Check `git status` sh
 
 ### B5. Optional
 - Neo4j Aura Free: create the instance, set `NEO4J_URI` (`neo4j+s://...`), `NEO4J_USER`, `NEO4J_PASSWORD` on Render, then
-  `python -m app.cli load-graph` from a Render shell.
+  `python -m app.cli load-graph` on your own computer with the hosted values (the free plan has no shell).
 - n8n: point its HTTP nodes at the Render URL (`docs/N8N_GUIDE.md`).
 
 ---

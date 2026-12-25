@@ -7,7 +7,7 @@ under `/api/v1`, so monitoring tools can call it without knowing the API version
 |---|---|---|
 | `GET /health` | Health Check | none |
 
-Postman: folder **Health** in `docs/postman/AEOLUS.postman_collection.json`.
+Postman: folder **Health** in `docs/postman/postman_collection.json`.
 
 ## Health Check — `GET /health`
 

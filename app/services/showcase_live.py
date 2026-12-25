@@ -303,10 +303,18 @@ BURNT = ("gas", "coal", "liquid")
 RENEW = ("hydro", "solar", "wind")
 
 
+def _clock(hours: list[float]) -> str:
+    """The hour of the day with the highest value, as people say it."""
+    h = hours.index(max(hours))
+    return f"{h % 12 or 12} {'am' if h < 12 else 'pm'}"
+
+
 def _grid_values(g: dict[str, Any]) -> dict[str, str]:
     year, alone = g["year"], g["alone"]
     m, e, check = year["methods"], year["economics"], year["dataCheck"]
     a = demand_service.assumptions()
+    tested, strict = year["drillsAllYear"], year["noSpareOilGwh"]
+    drills_ok, drills_all = sum(tested["stopped"].values()), tested["days"] * len(tested["stopped"])
     billion = {
         "windBuild": e["windBuildBdt"],
         "windRun": e["windRunBdtPerYear"],
@@ -317,7 +325,6 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
         "bothValue": e["bothValueBdtPerYear"],
         "bothCost": e["windBuildBdt"] + e["moveSetupBdt"],
         "moveFuel": -m["move"]["fuelSavedBdt"],
-        "bothFuel": m["both"]["fuelSavedBdt"],
     }
     out = {f"g.{k}Billion": f"{v / 1e9:,.1f}" for k, v in billion.items()}
     for name, x in m.items():
@@ -326,9 +333,15 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
             f"g.{name}Gwh": f"{x['outageAvoidedGwh']:,.0f}",
             f"g.{name}Peak": f"{x['peakCutMw']:,}",
             f"g.{name}Worse": str(x["worsePeakDays"]),
+            f"g.{name}FuelBillion": f"{x['fuelSavedBdt'] / 1e9:,.1f}",
             f"g.{name}Co2": f"{abs(x['co2AvoidedT']) / 1000:,.0f},000",
         }
-    for name, key in (("alone", "plan"), ("aloneRule", "rule"), ("alonePerfect", "perfect")):
+    ways = {
+        "alone": "plan", "aloneRule": "rule", "alonePerfect": "perfect",
+        "aloneYesterday": "yesterday", "aloneWeek": "week",
+        "aloneTable": "timetable", "aloneBestTable": "bestTimetable",
+    }  # fmt: skip
+    for name, key in ways.items():
         x = alone["methods"][key]
         out |= {
             f"g.{name}Peak": f"{x['peakCutMw']:,}",
@@ -337,6 +350,11 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
             f"g.{name}Worse": str(x["worsePeakDays"]),
             f"g.{name}FuelBillion": f"{-x['fuelSavedBdt'] / 1e9:,.1f}",
             f"g.{name}Co2": f"{-x['co2AvoidedT'] / 1000:,.0f},000",
+        }
+    for name, x in alone["otherGroups"].items():
+        out |= {
+            f"g.{name}GroupPeak": f"{x['peakCutMw']:,}",
+            f"g.{name}GroupGwh": f"{x['outageAvoidedGwh']:,.0f}",
         }
     return out | {
         "g.aloneOutageGwh": f"{alone['methods']['plan']['outageGwh']:,.0f}",
@@ -347,6 +365,58 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
         "g.windMiss": f"{year['windMissPoints']}",
         "g.outageGwh": f"{year['outageGwh']:,.0f}",
         "g.cutDays": str(alone["cutDays"]),
+        "g.planAddsGwh": f"{m['both']['outageAvoidedGwh'] - m['wind']['outageAvoidedGwh']:.0f}",
+        **{
+            f"g.save{c['key'].capitalize()}": f"{1000 * (c['peak'] - c['offPeak']):,.0f}"
+            for c in a["tariffs"]["classes"]
+        },
+        "g.strictMoveGwh": f"{-strict['move']:,.0f}",
+        "g.strictBothPct": f"{100 * strict['both'] / year['outageGwh']:.0f}",
+        "g.strictTablePct": f"{100 * strict['timetable'] / year['outageGwh']:.0f}",
+        "g.strictCarefulPct": f"{100 * strict['careful'] / year['outageGwh']:.0f}",
+        "g.carefulPct": f"{m['careful']['outageAvoidedPct']:.0f}",
+        "g.carefulPeak": f"{m['careful']['peakCutMw']:,}",
+        "g.windTableGwh": f"{m['timetable']['outageAvoidedGwh']:,.0f}",
+        "g.windTablePct": f"{m['timetable']['outageAvoidedPct']:.0f}",
+        "g.windTablePeak": f"{m['timetable']['peakCutMw']:,}",
+        "g.windTableWorse": str(m["timetable"]["worsePeakDays"]),
+        "g.windTableFuelBillion": f"{m['timetable']['fuelSavedBdt'] / 1e9:,.1f}",
+        "g.windTableCo2": f"{round(m['timetable']['co2AvoidedT'], -3):,}",
+        "g.eightMiss": str(year["madeAtEight"]["missPct"]),
+        "g.midnightMiss": str(year["madeAtEight"]["missPctAtMidnight"]),
+        "g.eightPeak": f"{m['early']['peakCutMw']:,}",
+        "g.setupBillion": f"{e['moveSetupBdt'] / 1e9:.0f}",
+        "g.windBetterFuelBillion": f"{m['betterRule']['fuelSavedBdt'] / 1e9:,.1f}",
+        "g.windBetterCo2": f"{round(m['betterRule']['co2AvoidedT'], -3):,}",
+        "g.windWeekFuelBillion": f"{m['week']['fuelSavedBdt'] / 1e9:,.1f}",
+        "g.windWeekCo2": f"{round(m['week']['co2AvoidedT'], -3):,}",
+        "g.windBetterPeak": f"{m['betterRule']['peakCutMw']:,}",
+        "g.windBetterWorse": str(m["betterRule"]["worsePeakDays"]),
+        "g.windBetterGwh": f"{m['betterRule']['outageAvoidedGwh']:,.0f}",
+        "g.windBetterPct": f"{m['betterRule']['outageAvoidedPct']:.0f}",
+        "g.topBefore": f"{year['highestHourMw']['before']:,}",
+        "g.topWind": f"{year['highestHourMw']['wind']:,}",
+        "g.topBoth": f"{year['highestHourMw']['both']:,}",
+        "g.weekMiss": f"{alone['weekMapePct']:.1f}",
+        "g.windWeekPeak": f"{m['week']['peakCutMw']:,}",
+        "g.windWeekGwh": f"{m['week']['outageAvoidedGwh']:,.0f}",
+        "g.windWeekPct": f"{m['week']['outageAvoidedPct']:.0f}",
+        "g.windWeekWorse": str(m["week"]["worsePeakDays"]),
+        "g.betterRulePeak": f"{alone['methods']['betterRule']['peakCutMw']:,}",
+        "g.betterRuleGwh": f"{alone['methods']['betterRule']['outageAvoidedGwh']:,.0f}",
+        "g.betterRuleWorse": str(alone["methods"]["betterRule"]["worsePeakDays"]),
+        "g.realHigher": str(alone["realDay"]["higherPeak"]),
+        "g.realSteeper": str(alone["realDay"]["steeper"]),
+        "g.drillsAll": f"{drills_all:,}",
+        "g.drillsStopped": f"{drills_ok:,}",
+        "g.drillsMissed": str(drills_all - drills_ok),
+        "g.windTarget": f"{g['facts']['windTargetMw']:,}",
+        "g.windToday": str(g["facts"]["windTodayMw"]),
+        "g.peakHour": _clock(alone["profile"]["usage"]),
+        "g.canMoveLow": f"{min(x['canMoveMw'] for x in alone['months']):,}",
+        "g.roomForUsers": f"{alone['economics']['roomForUsersBdtPerKwh']:.1f}",
+        "g.betterDays": str(alone["betterThanRuleDays"]),
+        "g.alonePeakPct": f"{alone['peakCutPct']:.0f}",
         "g.logDays": str(alone["days"]),
         "g.lowPct": f"{year['range']['outageAvoidedPct'][0]:.0f}",
         "g.highPct": f"{year['range']['outageAvoidedPct'][1]:.0f}",
@@ -382,6 +452,18 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
         "g.octWind": f"{year['months'][9]['windAvoidedGwh']:.0f}",
         "g.octBoth": f"{year['months'][9]['bothAvoidedGwh']:.0f}",
     }
+
+
+def _safe_values(blocks: dict[str, Any]) -> dict[str, str]:
+    """A block whose numbers cannot be written as text counts as broken, not the whole page."""
+    out: dict[str, str] = {}
+    for name in blocks:
+        try:
+            out |= _values({name: blocks[name]})
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("showcase values failed", extra={"block": name, "error": str(exc)[:200]})
+            blocks[name] = None
+    return out
 
 
 def _values(b: dict[str, Any]) -> dict[str, str]:
@@ -424,7 +506,8 @@ def collect(app: FastAPI, db: Session) -> dict[str, Any]:
                     "showcase block failed", extra={"block": name, "error": str(exc)[:200]}
                 )
                 blocks[name] = None
-        live = {"readAt": datetime.now(UTC).isoformat(), **blocks, "values": _values(blocks)}
+        values = _safe_values(blocks)
+        live = {"readAt": datetime.now(UTC).isoformat(), **blocks, "values": values}
         _cache = (time.monotonic(), live)
         return live
 

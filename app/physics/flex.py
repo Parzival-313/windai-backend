@@ -130,6 +130,11 @@ def check(
             found.append(f"{x.key}: impossible power value")
         if abs(new.sum() - x.usual.sum()) > TOLERANCE_MW * HOURS:
             found.append(f"{x.key}: does not get its full energy")
+        # Also in a plan that was made smaller: a group may keep its usual use, never get more of
+        # it in an hour that is not its own, or above its limit.
+        most = np.where(x.allowed, np.maximum(x.limit_mw, x.usual), x.usual)
+        if (new > most + TOLERANCE_MW).any():
+            found.append(f"{x.key}: gets extra power outside its hours or above its limit")
         if load_limits:
             if (new > x.limit_mw + TOLERANCE_MW).any():
                 found.append(f"{x.key}: above its power limit")
@@ -170,6 +175,7 @@ def score(
     gas: np.ndarray,
     shed: np.ndarray,
     fuel: Fuel,
+    spare_oil: bool = True,
 ) -> dict[str, float]:
     """What the plan would have changed on a day that really happened, hour by hour (MWh, BDT, t).
 
@@ -177,14 +183,16 @@ def score(
     (plants that must run). Extra use is met by coal and gas plants only up to what they really
     produced at some hour of the same day; the rest is charged as oil. In an hour with load
     shedding there is no cheap power to spare, so extra use is charged as oil, and anything above
-    the day's highest oil output is counted as more shedding.
+    the day's highest oil output is counted as more shedding. That oil plants could give more in
+    such an hour is an assumption: with `spare_oil=False` they cannot, and every unit of use that
+    is moved into an hour with load shedding is cut off there.
     """
     less, more = np.maximum(-change, 0), np.maximum(change, 0)
     relieved = np.minimum(less, shed)
     oil_down = np.minimum(less - relieved, oil - oil.min())
     other_down = less - relieved - oil_down  # no oil left to replace: gas is turned down
     short = np.where(shed > 0, more, 0.0)
-    oil_short = np.minimum(short, oil.max() - oil)
+    oil_short = np.minimum(short, oil.max() - oil) if spare_oil else np.zeros(len(short))
     cut_off = short - oil_short
     rest = more - short
     coal_up = np.minimum(rest, coal.max() - coal)

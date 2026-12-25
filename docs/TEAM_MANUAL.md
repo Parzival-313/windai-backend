@@ -1,4 +1,4 @@
-# AEOLUS (WindAI) — Team Manual & Backend Runbook
+# Aeolus AI — Team Manual & Backend Runbook
 
 > **Scope & Disclaimer:** AEOLUS provides **screening-level wind resource and energy assessment** for Bangladesh. All reference, physics yield, ML-corrected yield, summary, ranking, and what-if responses carry `"disclaimer": "demo screening data, not bankable"` and are **never bankable**.
 
@@ -7,7 +7,7 @@
 ## 1. Overview & Team Split
 
 - **Stack:** FastAPI · Python 3.12 · SQLAlchemy 2 · Alembic · PostgreSQL 16 + PostGIS + `pgvector` · Redis 7 · Celery · `uv` · Docker Compose.
-- **Deployment Target:** Render (free plan, ~512 MB RAM, Singapore) + Neon Postgres (direct URL, pooling off). Frontend lives in a separate Vercel repository (`windai-frontend`, `https://aeolusai.vercel.app`).
+- **Deployment Target:** Render (free plan, ~512 MB RAM, Singapore) + Neon Postgres (direct URL, pooling off). The frontend is the `frontend/` folder of this repository, hosted on Vercel (`https://aeolusai.vercel.app`).
 - **Team Ownership:**
   - **Pallab (Backend):** FastAPI API, PostGIS/pgvector migrations, physics & pure-Python ML services, site-aware Groq chat + tool calling, bilingual AI summary, RAG ingestion/search, BD ranking, non-mutating what-if simulation, and `"Pallab - features"` in the shared Postman collection (`docs/archive/PLAN_PALLAB.md`, `docs/archive/PROGRESS_PALLAB.md`).
   - **Shadman (MCP Server & Postman Tests):** MCP server consuming reusable backend services under `app/services/`, plus `"Shadman - tests"` in the shared Postman collection (`docs/archive/PLAN_SHADMAN.md` — never edited by backend steps).
@@ -61,6 +61,8 @@ Applied migrations (`alembic/versions/`):
 3. `0003` (`20261120_0003_turbine_classes.py`): Creates and seeds `turbine_classes` (`g36`, `g45`, `g62`).
 4. `0004` (`20261121_0004_sites_and_turbines.py`): Creates `sites` and `turbines` with PostGIS `geography(Point, 4326)` columns and GIST indexes.
 5. `0005` (`20261210_0005_pgvector_doc_chunks.py`): Runs `CREATE EXTENSION IF NOT EXISTS vector` and creates `doc_chunks` with `Vector(768)` embeddings.
+6. `0006`: Adds where a site came from (by hand, or by which agent).
+7. `0007`: Creates the tables of the `/docs` page: settings, versions, photos, views.
 
 ### 2.5 Operator CLI (`python -m app.cli`)
 
@@ -79,7 +81,7 @@ docker compose exec api python -m app.cli ingest-docs
 ```
 
 - `seed-sites` creates all 10 BD sites from `app/data/reference_sites.json` (`bob_north`, `chittagong_coast`, `cox_bazar`, `feni_coastal`, `hatiya_island`, `kutubdia_island`, `sandwip_offshore`, `sirajganj`, `st_martins`, `teknaf`) using `model="g36"`, `radius=3000` m, `count=n_turbines`, `layout_dir=round(dominant_dir_deg) % 360`. Note: `Sirajganj` (`24.45°N`) triggers `OUTSIDE_STUDY_REGION` (`89–93°E, 15.5–23°N`) as expected.
-- `ingest-docs` chunks all 9 files in `rag_docs/*.md`, embeds them via Gemini `gemini-embedding-001` (`768` dimensions, L2-normalized), and replaces `doc_chunks` idempotently.
+- `ingest-docs` chunks all 10 files in `rag_docs/*.md`, embeds them via Gemini `gemini-embedding-001` (`768` dimensions, L2-normalized), and replaces `doc_chunks` idempotently.
 
 ---
 
@@ -152,7 +154,7 @@ Defined in `app/core/config.py` (`Settings`) and `.env.example`:
 ### 4.3 Chat Tools, Model Fallback & Reusable Services (for MCP)
 
 - **Groq Fallback Order (`app/services/chat_service.py` & `GROQ_MODELS`):** Defaults to `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b` (overridable via comma-separated `GROQ_MODELS`), skipping to the next unfailed model on HTTP `404` (`model_not_found`), `400` (`model_decommissioned` / `model_not_found`), `429`, `498`, `500`, `502`, `503`, timeouts, and `APIConnectionError` without retrying a failed model twice in one request; reasoning params are only sent to `REASONING_MODELS` (`openai/gpt-oss-120b`). Thinking-only stream failures before answer text fall back transparently; mid-stream failures after answer text emit an interruption notice instead of mixing answers.
-- **Chat Tool Loop (`MAX_TOOL_ROUNDS = 4`):** 7 owner-scoped tools (`list_sites`, `get_resource`, `get_yield`, `get_yield_ml`, `list_turbine_classes`, `rank_bd_sites`, `simulate_what_if`), each executing inside a short-lived DB session (`execute_tool_in_new_session`) so request sessions are not held open across Groq streams. Top-4 RAG chunks from `rag_service.retrieve_chat_context` are injected with `Source: <filename>` into the system prompt (silently skipped if `GEMINI_API_KEY` is unset or `doc_chunks` is empty).
+- **Chat Tool Loop (`MAX_TOOL_ROUNDS = 4`):** Owner-scoped tools. The first seven are listed here; site design, money, forecast, dashboard and planner tools came later, see `api/site-design.md` and `api/demand.md` (`list_sites`, `get_resource`, `get_yield`, `get_yield_ml`, `list_turbine_classes`, `rank_bd_sites`, `simulate_what_if`), each executing inside a short-lived DB session (`execute_tool_in_new_session`) so request sessions are not held open across Groq streams. Top-4 RAG chunks from `rag_service.retrieve_chat_context` are injected with `Source: <filename>` into the system prompt (silently skipped if `GEMINI_API_KEY` is unset or `doc_chunks` is empty).
 - **Reusable Service Layer (`app/services/`):** Shadman's MCP server can call `site_service`, `turbine_service`, `resource_service`, `yield_service`, `ml_service`, `summary_service`, `rag_service`, `ranking_service`, and `what_if_service` directly without HTTP overhead.
 
 ---
