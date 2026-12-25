@@ -32,6 +32,19 @@ class PlanIn(CamelModel):
         return {k: v for k in keys if (v := getattr(self, k)) is not None}
 
 
+class MeterIn(CamelModel):
+    """One site's meter file. Leave `text` out to use an example, both are real meters."""
+
+    text: str | None = Field(default=None, max_length=2_000_000, description="time,value rows")
+    example: Literal["business", "steel"] = "business"
+    name: str = Field(default="Your site", max_length=60)
+    unit: Literal["kwh", "kw"] = Field(default="kwh", description="kWh per row, or average kW")
+    share_pct: float = Field(default=10, ge=0, le=100, description="Evening use that can move, %")
+    tariff: Literal["industry", "office", "charging", "pumps"] = "industry"
+    any_hour: bool = Field(default=False, description="May also run when the site is quiet")
+    day: date | None = Field(default=None, description="A tested day to show")
+
+
 class DecisionIn(CamelModel):
     """What a signed-in operator decides. The server makes the plan again; it trusts no copy."""
 

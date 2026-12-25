@@ -40,6 +40,30 @@ looked at again. What a visitor claims in the request does not count.
 `validUntil` is midnight at the end of the plan's day, and it is part of the signed text. Both files say in words that the plan is a
 simulation, whether an operator approved it, and until when it is valid; an event that nobody approved has `-NOT-APPROVED` in its name.
 
+## POST /meter
+
+One site instead of the whole country. Nothing is stored.
+
+```json
+{ "text": "time,kwh\n2026-11-01 00:00,125.5\n...", "name": "Our factory", "unit": "kwh", "sharePct": 10,
+  "tariff": "industry", "anyHour": false, "day": "2026-12-01" }
+```
+
+`text` is a file with a time and a value in each row: every 15, 30 or 60 minutes, separated by comma, semicolon or tab, at least 35
+days without a long gap (up to 3 hours are filled), at most 2 MB. Leave it out to use an `example`: `business` (default) or `steel`.
+`unit` is `kwh` per row or average `kw`. `sharePct` is the part of the use from 5 pm to 11 pm that can move. `tariff` is `industry`,
+`office`, `charging` or `pumps`. `anyHour` allows hours in which the site is usually quiet. `day` is one tested day to show. Nothing is ever
+added from 5 pm to 11 pm (high price) or from 11 pm to 3 am (the country is short of power).
+
+The answer: `forecasts` (how far each of five ways missed on this site), `day` (usage, forecast, change, limit), `next` (the plan for the
+day after the file; no change if `needsPerson`), `checks`, and `savings` (bill, saved, our price, what is left, days on which the plan pushes the site above its
+own limit). Every plan is made only from the days before it. `filledHours` says how many missing hours were filled in (more than 5 % is
+refused). Errors: 422 `METER_FILE` with the reason in plain words: unclear numbers such as `1,234`, more than two columns, values that
+only go up (a meter reading, not a use), no use after the first four weeks.
+
+`GET /meter/test` gives the results on 45 meters the AI had never seen, `GET /meter/example.csv` a file to try.
+Training: `python scripts/train_meter_model.py <folder>` (needs scikit-learn; the app does not).
+
 ## POST /decisions
 
 `decision` is `approved`, `rejected`, `data_checked` (each with `plan`, the same fields as `/plan`), `stopped` or `started` (without
@@ -54,4 +78,4 @@ Errors: 404 for a day that is not in the log, 422 for bad input, 503 `LIVE_LOG_U
 
 The API gives advice only. It has no connection to any equipment.
 
-New in the year tests: `weekMapePct` (forecast error of the 7-day average), `methods.betterRule` (the best simple rule we tried, chosen afterwards) and `highestHourMw` (the one highest hour of the year: before, with wind, with wind and plan). `unusualDays` compares the ways on the fifth of days for which the AI expected the biggest change, `carefulPlan` is the money of the careful plan, `cutPrice` says how both plans pay back without spare oil power if a cut costs people more, and `dataCheck.caughtPct` says how many false readings are noticed. In a plan, `savings.planAdds` is what the plan adds after the wind has been counted.
+New in the year tests: `weekMapePct` (forecast error of the 7-day average), `methods.betterRule` (the best simple rule we tried, chosen afterwards) and `highestHourMw` (the one highest hour of the year: before, with wind, with wind and plan). `unusualDays` compares the ways on the fifth of days for which the AI expected the biggest change, `carefulPlan` is the money of the careful plan, `cutPrice` says how both plans pay back without spare oil power if a cut costs people more (BDT 70 and 227, with and without spare oil power), `outsideCheck` compares our count of undelivered power with an outside study, and `dataCheck.caughtPct` says how many false readings are noticed. In a plan, `savings.planAdds` is what the plan adds after the wind has been counted.

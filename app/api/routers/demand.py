@@ -13,8 +13,8 @@ from fastapi import APIRouter, Request, Response
 from app.api.deps import AdminUser, DbSession
 from app.core.errors import ConflictError
 from app.core.rate_limit import limiter
-from app.schemas.demand import DecisionIn, PlanIn
-from app.services import decision_service, demand_proof, demand_service
+from app.schemas.demand import DecisionIn, MeterIn, PlanIn
+from app.services import decision_service, demand_proof, demand_service, meter_service
 
 router = APIRouter(prefix="/demand", tags=["demand response"])
 
@@ -43,6 +43,36 @@ def backtest() -> dict[str, Any]:
 )
 def wind_backtest() -> dict[str, Any]:
     return demand_proof.saved()
+
+
+@router.get("/meter/test", summary="How the site forecast did on meters it never saw (no auth)")
+def meter_test() -> dict[str, Any]:
+    return meter_service.tested()
+
+
+@router.get("/meter/example.csv", summary="Four months of a real factory's meter (no auth)")
+def meter_example() -> Response:
+    return Response(meter_service.example_csv(), media_type="text/csv")
+
+
+@router.post(
+    "/meter",
+    summary="Plan one site from its own meter file; nothing is stored (no auth)",
+    responses={422: {"description": "METER_FILE: the file cannot be used, and why"}},
+)
+@limiter.limit("30/minute")
+def meter(request: Request, body: MeterIn) -> dict[str, Any]:
+    if body.text is None:
+        start, use = meter_service.example(body.example)
+        filled = 0
+        name = meter_service.EXAMPLES[body.example]
+    else:
+        start, use, filled = meter_service.read(body.text, body.unit)
+        name = body.name
+    return meter_service.study(
+        start, use, share=body.share_pct / 100, tariff=body.tariff, any_hour=body.any_hour,
+        day=body.day, name=name, filled=filled,
+    )  # fmt: skip
 
 
 @router.get("/drills", summary="Safety drills, run now: bad plans and false data (no auth)")

@@ -223,10 +223,35 @@ def _cut_price(methods: dict[str, Any], strict: dict[str, float], n: int) -> dic
             "paybackYears": {k: round(setup / v, 1) if v > 0 else None for k, v in left.items()},
             "noGainAboveBdt": round(oil + gain / added) if added > 0 else None,
         }
+    out["spareOil"] = {}
+    for name, key in (("normal", "both"), ("careful", "careful")):
+        worth = (methods[key]["valueBdt"] - methods["wind"]["valueBdt"]) * year - run
+        more = (methods[key]["outageAvoidedGwh"] - methods["wind"]["outageAvoidedGwh"]) * 1e6 * year
+        out["spareOil"][name] = {
+            str(price): round(setup / (worth + more * (price - oil)), 1) for price in CUT_PRICES
+        }
+    # The wind farms alone: worth more to the country when each cut costs more than oil power.
+    wind, sea = methods["wind"], d.assumptions()["seaWind"]
+    build = WIND_MW * 1000 * sea["buildUsdPerKw"]["value"] * rate
+    keep, ended = build * sea["runPctOfBuild"]["value"] / 100, wind["outageAvoidedGwh"] * 1e6 * year
+    out["wind"] = {
+        "paybackYears": {
+            str(p): round(build / (wind["valueBdt"] * year + ended * (p - oil) - keep), 1)
+            for p in CUT_PRICES
+        }
+    }
     return out
 
 
-CUT_PRICES = (30, 60, 100)  # taka for one unit that is cut off; examples, not measured
+CUT_PRICES = (70, 227)  # taka for one unit cut off: an estimate of 2010, and RAPID's of 2026
+
+
+def _outside_check() -> dict[str, float]:
+    """Do we read the grid log right? An independent study counted the same three months."""
+    theirs, log = d.assumptions()["powerCuts"]["notDeliveredGwh"], d.saved_log()
+    first, last = (log.index(date.fromisoformat(theirs[k])) for k in ("from", "to"))
+    ours = float(log.hours[first : last + 1, :, d.SHED].sum()) / 1000
+    return {"oursGwh": round(ours, 1), "theirsGwh": theirs["value"]}
 
 
 def compute() -> dict[str, Any]:
@@ -321,6 +346,7 @@ def compute() -> dict[str, Any]:
         "unusualDays": _unusual_days(np.array(unusual)),
         "carefulPlan": _careful_plan(methods, n),
         "cutPrice": _cut_price(methods, strict, n),
+        "outsideCheck": _outside_check(),
         "dataCheck": _data_check_test(days),
         "drillsAllYear": _drills_all_year(days),
         "months": [

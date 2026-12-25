@@ -25,7 +25,14 @@ from app.models.showcase import ShowcaseView
 from app.models.site import Site, Turbine
 from app.models.turbine_class import TurbineClass
 from app.models.user import User
-from app.services import chat_agents, demand_proof, demand_service, health_service, wind_facts
+from app.services import (
+    chat_agents,
+    demand_proof,
+    demand_service,
+    health_service,
+    meter_service,
+    wind_facts,
+)
 from app.services.showcase_service import DHAKA
 
 logger = logging.getLogger(__name__)
@@ -309,6 +316,39 @@ def _clock(hours: list[float]) -> str:
     return f"{h % 12 or 12} {'am' if h < 12 else 'pm'}"
 
 
+def _meter_values() -> dict[str, str]:
+    """The planner for one site: results on 45 meters it had never seen."""
+    t, a = meter_service.tested(), demand_service.assumptions()
+    ten, more, miss = t["chosen10"], t["chosen30"], t["missPct"]
+    plan = next(x for x in a["business"]["plans"] if x["name"] == "Professional")
+    fee = plan["usdPerMonth"] * a["programme"]["bdtPerUsd"]["value"]
+    return {
+        "g.mTaught": str(t["taught"]),
+        "g.mUnseen": str(t["unseen"]),
+        "g.mBest": str(t["aiBestOn"]),
+        "g.mDays": str(t["daysEach"]),
+        "g.mAi": str(miss["ai"]),
+        "g.mSeven": str(miss["sevenDays"]),
+        "g.mYesterday": str(miss["yesterday"]),
+        "g.mFour": str(miss["fourWeeks"]),
+        "g.mWeek": str(miss["week"]),
+        "g.mSteelAi": f"{t['factoryMissPct']['ai']:.0f}",
+        "g.mSteelFour": f"{t['factoryMissPct']['fourWeeks']:.0f}",
+        "g.mSteelChosen": f"{t['factoryMissPct']['chosen']:.0f}",
+        "g.mKw": str(t["medianKw"]),
+        "g.mSaved": f"{round(ten['savedMonthBdt'], -3):,}",
+        "g.mSavedPct": f"{ten['savedPct']:.0f}",
+        "g.mSavedMore": f"{round(more['savedMonthBdt'], -3):,}",
+        "g.mSavedMorePct": f"{more['savedPct']:.0f}",
+        "g.mAbove": f"{ten['daysAbovePerYear']:.0f}",
+        "g.mAboveMore": f"{more['daysAbovePerYear']:.0f}",
+        "g.mAboveYesterday": f"{t['yesterday30']['daysAbovePerYear']:.0f}",
+        "g.mPerMw": f"{1000 / ten['movedMostKw']:.0f}",
+        "g.mFee": f"{round(fee, -2):,.0f}",
+        "g.mSmallest": f"{round(fee / (ten['savedMonthBdt'] / t['medianKw']), -1):.0f}",
+    }
+
+
 def _grid_values(g: dict[str, Any]) -> dict[str, str]:
     year, alone = g["year"], g["alone"]
     m, e, check = year["methods"], year["economics"], year["dataCheck"]
@@ -457,9 +497,16 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
         "g.unusualYesterday": f"{year['unusualDays']['peakCutMw']['yesterday']:,}",
         **{
             f"g.cut{who.title()}{price}": f"{years:.0f}" if years else "Never"
-            for who in ("normal", "careful")
+            for who in ("normal", "careful", "wind")
             for price, years in year["cutPrice"][who]["paybackYears"].items()
         },
+        **{
+            f"g.spare{who.title()}{price}": str(years)
+            for who in ("normal", "careful")
+            for price, years in year["cutPrice"]["spareOil"][who].items()
+        },
+        "g.countOurs": f"{year['outsideCheck']['oursGwh']:,.1f}",
+        "g.countTheirs": f"{year['outsideCheck']['theirsGwh']:,.1f}",
         "g.cutLimit": str(year["cutPrice"]["normal"]["noGainAboveBdt"]),
         "g.cutLimitCareful": str(year["cutPrice"]["careful"]["noGainAboveBdt"]),
         **{
@@ -505,7 +552,7 @@ def _values(b: dict[str, Any]) -> dict[str, str]:
     if w := b.get("wind"):
         out |= _wind_values(w)
     if grid := b.get("grid"):
-        out |= _grid_values(grid)
+        out |= _grid_values(grid) | _meter_values()
     return out
 
 

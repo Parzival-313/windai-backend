@@ -216,11 +216,16 @@ def test_the_careful_plan_costs_part_of_the_gain_and_the_page_can_say_how_much()
     assert careful["paybackYears"] > y["economics"]["movePaybackYears"]
 
 
-def test_without_spare_oil_the_careful_plan_holds_up_when_a_cut_costs_more():
+def test_what_moving_use_is_worth_depends_on_spare_oil_when_a_cut_costs_more():
     price = p.saved()["cutPrice"]
-    assert price["normal"]["paybackYears"]["60"] is None
-    assert price["careful"]["paybackYears"]["100"] < 15
+    assert price["normal"]["paybackYears"] == {"70": None, "227": None}
+    assert price["careful"]["paybackYears"]["227"] > 10 * price["spareOil"]["careful"]["227"]
     assert price["careful"]["noGainAboveBdt"] > 5 * price["normal"]["noGainAboveBdt"]
+
+
+def test_our_count_of_undelivered_power_agrees_with_an_outside_study():
+    check = p.saved()["outsideCheck"]
+    assert check["oursGwh"] == pytest.approx(check["theirsGwh"], rel=0.005)
 
 
 def test_the_ai_helps_on_the_days_it_expects_to_be_unusual():

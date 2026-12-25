@@ -46,6 +46,10 @@
       "source": "BPDB Annual Report 2024-25", "url": "https://drive.usercontent.google.com/download?id=1iydhcFHm7YLBYJAZVYhFbBGd7LHB_zaE&export=download&confirm=t"
     }
   ],
+  "powerCuts": {
+    "bdtPerKwh": {"value": 227, "source": "RAPID, November 2026: average loss for each unit not delivered, August to October 2026", "url": "https://unb.com.bd/category/Bangladesh/three-months-of-load-shedding-drained-tk-54000cr-from-economy-rapid/201575"},
+    "notDeliveredGwh": {"value": 2378.6, "from": "2026-08-01", "to": "2026-10-31", "source": "RAPID, November 2026", "url": "https://unb.com.bd/category/Bangladesh/three-months-of-load-shedding-drained-tk-54000cr-from-economy-rapid/201575"}
+  },
   "maxAddedMw": {"value": 900, "basis": "Our limit on load added in any one hour, about 5 % of the national peak."},
   "fuel": {
     "oilBdtPerKwh": {"value": 18.0, "source": "IEEFA, May 2026 (financial year 2024-25)", "url": "https://ieefa.org/sites/default/files/2026-05/Fostering%20Bangladesh%E2%80%99s%20energy%20transition.pdf"},
@@ -59,6 +63,7 @@
   "programme": {
     "enableUsdPerKw": {"value": 200, "low": 70, "high": 400, "source": "Lawrence Berkeley National Laboratory, 2015: median of 56 US systems", "url": "https://www.osti.gov/servlets/purl/1373278"},
     "runUsdPerKwYear": {"value": 10.8, "source": "RMI, 2024: upper estimate for Delhi", "url": "https://rmi.org/wp-content/uploads/dlm_uploads/2024/07/transforming_delhis_power_grid.pdf"},
+    "delhiUsdPerKw": {"value": 80, "source": "Lawrence Berkeley National Laboratory: estimate for 144 customers of a utility in Delhi, 2013", "url": "https://eta-publications.lbl.gov/sites/default/files/lbnl-6994e.pdf"},
     "bdtPerUsd": {"value": 122.8, "source": "Implied by IEEFA's subsidy figure in both currencies (386.7 billion BDT = 3.15 billion USD)"}
   },
   "seaWind": {

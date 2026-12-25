@@ -39,13 +39,23 @@ avoids 28 % of the cuts (wind alone 22 %). If oil plants cannot give more, it is
 makes the cuts a little worse. The lower highest hour does not depend on this.
 For that case there is a careful plan: it adds nothing in hours that had cuts the day before. It avoids 22 % of the cuts, as the wind
 alone, and lowers the highest hour by 416 MW instead of 658 MW. Without spare oil power the normal plan gains nothing once a unit
-that is cut off costs people more than BDT 46; the careful plan gains up to BDT 361.
+that is cut off costs people more than BDT 46; the careful plan gains up to BDT 361. A study of November 2026 (RAPID) puts it at BDT 227.
+At that price moving use is worth it only if oil plants have spare power; otherwise new power must come first.
 
 ## How much is AI
 
 The AI makes the forecast. It matters on unusual days: on the 67 days for which it expected the biggest change it missed by 5.8 %,
 "same as yesterday" by 9.7 %, the average of the last 7 days by 17.9 %. Over the whole year it adds little. On 340 days the daily plan with the AI forecast lowers the highest hour by 463 MW on average, one timetable a month made
 without AI by 442 MW, and a simple fixed rule by 48 MW. Choosing the hours well is what counts.
+
+## One business
+
+The planner also works for one company with its own meter file (slide 7, "One business"). It shows the usage, a forecast, a plan and
+the saving, and says if it is not worth the price. The AI learned from 110 real meters and was tested on 45 others: it missed by
+5.1 %, the best simple way (average of 7 days) by 5.9 %, and it was closest on 42 of 45. On an irregular steel factory a simple way is
+better, so the planner tests five ways on the site's own past. If 10 % of the use from 5 pm to 11 pm moves, a middle company of about
+300 kW would save about BDT 31,000 a month, 1 % of its bill. The meters are from Portugal and Korea, the prices from Bangladesh. The owner
+decides; nothing is switched. No use is moved to 11 pm to 3 am, because the country is short of power then. The file is not stored.
 
 ## Who decides
 
