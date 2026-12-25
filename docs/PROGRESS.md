@@ -366,3 +366,9 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - Cox's Bazar, 60 MW, same inputs: normal year 180.6 -> 95.9 GWh, bad year 173.9 -> 91.9 GWh, capacity factor 34.4 -> 18.2 %. The real plant makes about 86 GWh. The months add up to the year.
 - The lab's money result changes with it: cost of a unit 78 -> 137 USD per MWh, and no positive yearly return at the assumed price of 70 USD per MWh.
 - Not changed: the AI models. They were trained on the archive wind and do not use this factor. Steps 3, 4 and 9 stay out of the live platform.
+
+## Problem and solution slides — 2026-12-25
+- *The Problem We Solve* now says why today's way is slow, costly and a guess, and what each leads to: four jobs by hand, 20 places one after another, what world weather data misses, and what a failed mast costs.
+- *Solution* uses the same three columns, so each answer stands where its problem stood. The live search button stays. The slide says that finer wind steps are still in the lab and that prices are a plan.
+- From the team's text we changed: "documented" failure rate -> our estimate (no public source found); "tools do not exist" -> we know of none; AWS Truepower -> UL Solutions, its name today.
+- New rows in *How sure we are of each number*, and the full problem in *Project texts*.
