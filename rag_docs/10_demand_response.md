@@ -37,11 +37,20 @@ On the real day the forecast can be wrong: on 5 of 340 days the highest hour wou
 Fewer power cuts are only true if oil plants can give a little more in the hours with cuts. With 1,000 MW of virtual wind the plan then
 avoids 28 % of the cuts (wind alone 22 %). If oil plants cannot give more, it is 19 %, less than wind alone: moving use then
 makes the cuts a little worse. The lower highest hour does not depend on this.
+For that case there is a careful plan: it adds nothing in hours that had cuts the day before. It avoids 22 % of the cuts, as the wind
+alone, and lowers the highest hour by 416 MW instead of 658 MW. Without spare oil power the normal plan gains nothing once a unit
+that is cut off costs people more than BDT 46; the careful plan gains up to BDT 361.
 
 ## How much is AI
 
-Little. On 340 days the daily plan with the AI forecast lowers the highest hour by 463 MW on average, one timetable a month made
+The AI makes the forecast. It matters on unusual days: on the 67 days for which it expected the biggest change it missed by 5.8 %,
+"same as yesterday" by 9.7 %, the average of the last 7 days by 17.9 %. Over the whole year it adds little. On 340 days the daily plan with the AI forecast lowers the highest hour by 463 MW on average, one timetable a month made
 without AI by 442 MW, and a simple fixed rule by 48 MW. Choosing the hours well is what counts.
+
+## Who decides
+
+Only a signed-in operator (an admin account) can approve or reject a plan, release strange data or stop all plans. Each decision goes
+into a log that everybody can read without names and that the database refuses to change. A plan ends at midnight of its day.
 
 ## Limits
 

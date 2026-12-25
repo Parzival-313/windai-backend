@@ -16,7 +16,7 @@ from typing import Any
 
 import numpy as np
 
-from app.core.errors import AppError
+from app.core.errors import AppError, NotFoundError
 from app.physics import flex
 from app.services import demand_service as d
 
@@ -87,16 +87,24 @@ def _data_check_test(days: list[d.DayInput]) -> dict[str, Any]:
     def hour(factor: float) -> Callable[[d.DayInput, int], d.DayInput]:
         return lambda x, i: _altered(x, 7 * i % 24, factor)
 
+    def two_hours(factor: float) -> Callable[[d.DayInput, int], d.DayInput]:
+        return lambda x, i: _altered(x, slice(7 * i % 23, 7 * i % 23 + 2), factor)
+
     def whole_day(factor: float) -> Callable[[d.DayInput, int], d.DayInput]:
         return lambda x, i: _altered(x, slice(None), factor)
 
     return {
         "daysHeld": len(days) - len(clean),
         "caughtPct": {
+            "oneHour10": caught(hour(1.10)),
             "oneHour15": caught(hour(1.15)),
             "oneHour20": caught(hour(1.20)),
             "oneHour30": caught(hour(1.30)),
             "oneHour50": caught(hour(1.50)),
+            "twoHours15": caught(two_hours(1.15)),
+            "twoHours30": caught(two_hours(1.30)),
+            "wholeDay15": caught(whole_day(1.15)),
+            "wholeDayLow15": caught(whole_day(0.85)),
             "wholeDay30": caught(whole_day(1.30)),
         },
     }
@@ -158,8 +166,7 @@ def _economics(both: dict[str, Any], wind: dict[str, Any], move: dict[str, Any],
     }
 
 
-def _no_cut_hours(x: d.DayInput) -> d.Limits:
-    return d.Limits(blocked_hours=tuple(int(h) for h in np.flatnonzero(x.before[:, d.SHED] > 0)))
+CAREFUL = d.Limits(careful=True)
 
 
 def _known_at_eight(x: d.DayInput) -> d.DayInput:
@@ -172,13 +179,64 @@ def _known_at_eight(x: d.DayInput) -> d.DayInput:
     return replace(x, lags=lags)
 
 
+def _unusual_days(t: np.ndarray) -> dict[str, Any]:
+    """The fifth of all days on which the AI expects something else than the last week."""
+    top = t[np.argsort(-t[:, 0])[: len(t) // 5]]
+    return {
+        "days": len(top),
+        "missPct": round(float(top[:, 1].mean()), 1),
+        "weekMissPct": round(float(top[:, 2].mean()), 1),
+        "yesterdayMissPct": round(float(top[:, 3].mean()), 1),  # these days are chosen against the
+        # last week, so "same as yesterday" is the fairer rival
+        "peakCutMw": {k: round(float(top[:, 4 + i].mean())) for i, k in enumerate(UNUSUAL_WAYS)},
+    }
+
+
+UNUSUAL_WAYS = ("both", "week", "timetable", "yesterday")
+
+
+def _careful_plan(methods: dict[str, Any], n: int) -> dict[str, Any]:
+    """What the careful plan adds to the wind, and when the set-up of moved use is paid back."""
+    p, year = d.assumptions()["programme"], 365 / n
+    kw, rate = 1000 * sum(float(x["mw"]) for x in d.assumptions()["loads"]), p["bdtPerUsd"]["value"]
+    extra = (methods["careful"]["valueBdt"] - methods["wind"]["valueBdt"]) * year
+    left = extra - kw * p["runUsdPerKwYear"]["value"] * rate
+    setup = kw * p["enableUsdPerKw"]["value"] * rate
+    return {
+        "extraValueBdtPerYear": round(extra),
+        "paybackYears": round(setup / left, 1) if left > 0 else None,
+    }
+
+
+def _cut_price(methods: dict[str, Any], strict: dict[str, float], n: int) -> dict[str, Any]:
+    """If oil plants have no spare power: is moving use still worth it when a unit that is cut off
+    costs people more than the price of oil power? Pays back in years, and where the gain ends."""
+    p, year = d.assumptions()["programme"], 365 / n
+    kw, rate = 1000 * sum(float(x["mw"]) for x in d.assumptions()["loads"]), p["bdtPerUsd"]["value"]
+    setup, run = kw * p["enableUsdPerKw"]["value"] * rate, kw * p["runUsdPerKwYear"]["value"] * rate
+    oil, out = d.fuel().oil_bdt, {}
+    for name, key in (("normal", "both"), ("careful", "careful")):
+        gain = (methods[key]["valueBdt"] - methods["wind"]["valueBdt"]) * year - run
+        added = (strict["wind"] - strict[key]) * year * 1000  # kWh of extra cuts in a year
+        left = {str(price): gain - added * (price - oil) for price in CUT_PRICES}
+        out[name] = {
+            "paybackYears": {k: round(setup / v, 1) if v > 0 else None for k, v in left.items()},
+            "noGainAboveBdt": round(oil + gain / added) if added > 0 else None,
+        }
+    return out
+
+
+CUT_PRICES = (30, 60, 100)  # taka for one unit that is cut off; examples, not measured
+
+
 def compute() -> dict[str, Any]:
     names = ("move", "wind", "both", "rule", "half", "quarter", "late")
-    names += ("timetable", "week", "careful", "early", "betterRule")
+    names += ("timetable", "week", "yesterday", "careful", "early", "betterRule")
     timetables = d._timetables(d.saved_log(), {}, known=False)
     strict = dict.fromkeys(
-        ("move", "wind", "both", "rule", "timetable", "careful", "betterRule"), 0.0
+        ("move", "wind", "both", "rule", "timetable", "week", "careful", "betterRule"), 0.0
     )
+    unusual: list[list[float]] = []  # how special the AI expects the day to be, and what it gained
     early_miss, normal_miss = [], []
     top = dict.fromkeys(("before", "wind", "both"), 0.0)  # the one highest hour of the year
     rows: dict[str, list[list[float]]] = {k: [] for k in names}
@@ -208,8 +266,9 @@ def compute() -> dict[str, Any]:
             "late": np.roll(plan.change, 1) - blown,
             "timetable": timetables[x.day.month] - blown,
             "week": d._plan(x, x.lags.mean(axis=0), {}, WIND_MW).change - blown,
+            "yesterday": d._plan(x, x.lags[-1], {}, WIND_MW).change - blown,
             # adds nothing in the hours in which power was cut the day before
-            "careful": d._plan(x, expected, {}, WIND_MW, _no_cut_hours(x)).change - blown,
+            "careful": d._plan(x, expected, {}, WIND_MW, CAREFUL).change - blown,
             "early": d._plan(x, at_eight, {}, WIND_MW).change - blown,
         }
         real = x.actual.sum(axis=1)
@@ -222,6 +281,16 @@ def compute() -> dict[str, Any]:
             strict[k] += d._score(changes[k], x.actual, spare_oil=False)["outageAvoidedMwh"]
         for k, change in changes.items():
             rows[k].append(_one(change, x.actual))
+        week = x.lags.mean(axis=0)
+        unusual.append(
+            [
+                abs(float(expected.mean() / week.mean()) - 1),  # known the evening before
+                normal_miss[-1],
+                100 * float(np.mean(np.abs(week - real) / real)),
+                100 * float(np.mean(np.abs(x.lags[-1] - real) / real)),
+                *(rows[k][-1][6] for k in UNUSUAL_WAYS),
+            ]
+        )
         m = months[x.day.month - 1]
         m[0] += rows["both"][-1][7]
         m[1] += rows["wind"][-1][0]
@@ -249,6 +318,9 @@ def compute() -> dict[str, Any]:
             "missPct": round(float(np.mean(early_miss)), 1),
             "missPctAtMidnight": round(float(np.mean(normal_miss)), 1),
         },
+        "unusualDays": _unusual_days(np.array(unusual)),
+        "carefulPlan": _careful_plan(methods, n),
+        "cutPrice": _cut_price(methods, strict, n),
         "dataCheck": _data_check_test(days),
         "drillsAllYear": _drills_all_year(days),
         "months": [
@@ -287,6 +359,8 @@ def _drills_all_year(days: list[d.DayInput]) -> dict[str, Any]:
 def drills(day: date = DRILL_DAY) -> dict[str, Any]:
     """Try to break the planner in the ways that matter most to a control room."""
     x = d.saved_day(day)
+    if x.sea_forecast is None:
+        raise NotFoundError("There is no wind forecast for that day.", code="WIND_NOT_FOUND")
     expected, loads = d.forecast(x), d.flex_loads(x.day, {})
     started = time.perf_counter()
     plan = d.build_plan(x, {}, WIND_MW, data_checked=True)
@@ -371,12 +445,23 @@ def drills(day: date = DRILL_DAY) -> dict[str, Any]:
 # --- for other systems --------------------------------------------------------------------------
 
 
-def as_event(plan: dict[str, Any]) -> dict[str, Any]:
+def _status(plan: dict[str, Any], approved: bool) -> str:
+    """Stands in every file that leaves the page, so that nobody takes a simulation for an order."""
+    done = "approved by an operator" if approved else "NOT approved by an operator"
+    return f"Simulation, {done}. Valid until {plan['validUntil']}"
+
+
+def as_event(plan: dict[str, Any], approved: bool) -> dict[str, Any]:
     """The plan in the shape of an OpenADR 3 event. The change per hour is in kW."""
     start = f"{plan['day']}T00:00:00+06:00"
     return {
         "programID": "aeolus-demand",
-        "eventName": f"aeolus-{plan['planId']}",
+        "eventName": f"aeolus-{plan['planId']}{'' if approved else '-NOT-APPROVED'}",
+        "aeolus": {
+            "status": _status(plan, approved),
+            "approved": approved,
+            "validUntil": plan["validUntil"],
+        },
         "payloadDescriptors": [
             {
                 "objectType": "EVENT_PAYLOAD_DESCRIPTOR",
@@ -399,7 +484,7 @@ def as_event(plan: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def as_csv(plan: dict[str, Any]) -> str:
+def as_csv(plan: dict[str, Any], approved: bool) -> str:
     head = ["hour", "forecast_mw", "change_mw", *(f"{x['key']}_mw" for x in plan["loads"])]
     lines = [
         ",".join(
@@ -413,4 +498,5 @@ def as_csv(plan: dict[str, Any]) -> str:
         )
         for h in range(24)
     ]
-    return "\n".join([f"# {plan['day']} plan {plan['planId']}", ",".join(head), *lines]) + "\n"
+    note = f"# {plan['day']} plan {plan['planId']}. {_status(plan, approved)}"
+    return "\n".join([note, ",".join(head), *lines]) + "\n"

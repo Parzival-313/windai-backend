@@ -1,17 +1,20 @@
 """`/api/v1/demand` - usage, forecast, control and savings for the national grid.
 
-Public and read-only: everything comes from public data and nothing is stored. AEOLUS gives
-advice only; it is not connected to any switch, meter or power plant.
+Anyone can read and simulate: everything comes from public data. Only a signed-in operator (an
+admin account) can approve a plan, release strange data or stop all plans, and each decision is
+logged. AEOLUS gives advice only; it is not connected to any switch, meter or power plant.
 """
 
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
-from app.core.errors import AppError
+from app.api.deps import AdminUser, DbSession
+from app.core.errors import ConflictError
 from app.core.rate_limit import limiter
-from app.schemas.demand import PlanIn
-from app.services import demand_proof, demand_service
+from app.schemas.demand import DecisionIn, PlanIn
+from app.services import decision_service, demand_proof, demand_service
 
 router = APIRouter(prefix="/demand", tags=["demand response"])
 
@@ -44,8 +47,8 @@ def wind_backtest() -> dict[str, Any]:
 
 @router.get("/drills", summary="Safety drills, run now: bad plans and false data (no auth)")
 @limiter.limit("60/minute")
-def drills(request: Request) -> dict[str, Any]:
-    return demand_proof.drills()
+def drills(request: Request, day: date = demand_proof.DRILL_DAY) -> dict[str, Any]:
+    return demand_proof.drills(day)
 
 
 @router.post(
@@ -59,14 +62,14 @@ def drills(request: Request) -> dict[str, Any]:
     },
 )
 @limiter.limit("240/minute")  # one Wi-Fi is one address, and each slider move asks again
-def plan(request: Request, body: PlanIn) -> dict[str, Any]:
-    return _make(body)
+def plan(request: Request, body: PlanIn, db: DbSession) -> dict[str, Any]:
+    return _make(body, db)
 
 
 @router.post("/plan/csv", summary="The same plan as a table for a spreadsheet (no auth)")
 @limiter.limit("60/minute")
-def plan_csv(request: Request, body: PlanIn) -> Response:
-    return Response(demand_proof.as_csv(_to_give_out(body)), media_type="text/csv")
+def plan_csv(request: Request, body: PlanIn, db: DbSession) -> Response:
+    return Response(demand_proof.as_csv(*_to_give_out(body, db)), media_type="text/csv")
 
 
 @router.post(
@@ -74,29 +77,70 @@ def plan_csv(request: Request, body: PlanIn) -> Response:
     summary="The same plan in the shape of an OpenADR 3 event, for a utility's system (no auth)",
 )
 @limiter.limit("60/minute")
-def plan_event(request: Request, body: PlanIn) -> dict[str, Any]:
-    return demand_proof.as_event(_to_give_out(body))
+def plan_event(request: Request, body: PlanIn, db: DbSession) -> dict[str, Any]:
+    return demand_proof.as_event(*_to_give_out(body, db))
 
 
-@router.post("/plan/verify", summary="Was this plan made here, and is it unchanged? (no auth)")
+@router.post(
+    "/plan/verify",
+    summary="Was this plan made here, unchanged, approved, and is it still valid? (no auth)",
+)
 @limiter.limit("60/minute")
-def verify(request: Request, plan: dict[str, Any]) -> dict[str, bool]:
-    return {"genuine": demand_service.is_genuine(plan)}
+def verify(request: Request, plan: dict[str, Any], db: DbSession) -> dict[str, bool]:
+    genuine = demand_service.is_genuine(plan)
+    return {
+        "genuine": genuine,
+        "approved": genuine and decision_service.is_approved(db, demand_service.plan_id(plan)),
+        "expired": demand_service.is_expired(plan),
+    }
 
 
-def _to_give_out(body: PlanIn) -> dict[str, Any]:
-    made = _make(body)
+@router.get("/decisions", summary="The operators' decision log, without names (no auth)")
+@limiter.limit("120/minute")
+def decisions(request: Request, db: DbSession) -> dict[str, Any]:
+    return decision_service.log(db)
+
+
+@router.post(
+    "/decisions",
+    status_code=201,
+    summary="Approve or reject a plan, release strange data, stop or start (admin)",
+    responses={
+        401: {"description": "Not signed in"},
+        403: {"description": "Signed in, but not an operator (ADMIN_ONLY)"},
+        409: {"description": "PLANS_STOPPED, DATA_NOT_CHECKED or NOTHING_TO_CHECK"},
+    },
+)
+@limiter.limit("30/minute")
+def decide(request: Request, body: DecisionIn, user: AdminUser, db: DbSession) -> dict[str, Any]:
+    made = _make(body.plan, db) if body.plan else None
+    decision_service.add(db, user.id, body.decision, made)
+    return decision_service.log(db)
+
+
+def _to_give_out(body: PlanIn, db: DbSession) -> tuple[dict[str, Any], bool]:
+    if decision_service.is_stopped(db):
+        raise ConflictError("The operator has stopped all plans.", code="PLANS_STOPPED")
+    made = _make(body, db)
     if made["needsPerson"]:
-        raise AppError(
+        raise ConflictError(
             "Yesterday's data looks strange. A person must check it first.",
-            code="DATA_NOT_CHECKED", status_code=409,
-            details={"why": made["dataCheck"]["why"]},
+            code="DATA_NOT_CHECKED", details={"why": made["dataCheck"]["why"]},
         )  # fmt: skip
+    return made, decision_service.is_approved(db, made["planId"])
+
+
+def _make(body: PlanIn, db: DbSession) -> dict[str, Any]:
+    limits = demand_service.Limits(body.max_added_mw, tuple(body.blocked_hours), body.careful)
+
+    def once(data_checked: bool) -> dict[str, Any]:
+        if body.day is None:
+            return demand_service.today_plan(body.sizes(), body.wind_mw, limits, data_checked)
+        return demand_service.replay(body.day, body.sizes(), body.wind_mw, limits, data_checked)
+
+    made = once(False)
+    if made["needsPerson"]:
+        day = date.fromisoformat(made["day"])
+        if decision_service.is_released(db, day, made["dataCheck"]["why"]):
+            made = once(True)
     return made
-
-
-def _make(body: PlanIn) -> dict[str, Any]:
-    limits = demand_service.Limits(body.max_added_mw, tuple(body.blocked_hours))
-    if body.day is None:
-        return demand_service.today_plan(body.sizes(), body.wind_mw, limits, body.data_checked)
-    return demand_service.replay(body.day, body.sizes(), body.wind_mw, limits, body.data_checked)

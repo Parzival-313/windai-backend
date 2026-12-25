@@ -1,7 +1,7 @@
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.base import CamelModel
 
@@ -23,11 +23,23 @@ class PlanIn(CamelModel):
     blocked_hours: list[Annotated[int, Field(ge=0, le=23)]] = Field(
         default_factory=list, max_length=24, description="Hours in which no load may be added"
     )
-
-    data_checked: bool = Field(
-        default=False, description="A person looked at yesterday's strange data and accepts it"
+    careful: bool = Field(
+        default=False, description="Add nothing in hours that had power cuts the day before"
     )
 
     def sizes(self) -> dict[str, float]:
         keys = ("irrigation", "rickshaws", "cooling", "industry")
         return {k: v for k in keys if (v := getattr(self, k)) is not None}
+
+
+class DecisionIn(CamelModel):
+    """What a signed-in operator decides. The server makes the plan again; it trusts no copy."""
+
+    decision: Literal["approved", "rejected", "data_checked", "stopped", "started"]
+    plan: PlanIn | None = None
+
+    @model_validator(mode="after")
+    def _needs_plan(self) -> "DecisionIn":
+        if (self.plan is None) != (self.decision in ("stopped", "started")):
+            raise ValueError("A plan is needed to approve, reject or release, and only then")
+        return self

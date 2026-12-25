@@ -444,10 +444,33 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
         "g.burntPct": f"{sum(g['picture']['perThousand'][k] for k in BURNT) / 10:.0f}",
         "g.renewPct": f"{sum(g['picture']['perThousand'][k] for k in RENEW) / 10:.0f}",
         "g.held": str(check["daysHeld"]),
-        "g.caught20": str(check["caughtPct"]["oneHour20"]),
-        "g.caught30": str(check["caughtPct"]["oneHour30"]),
+        "g.caught10": str(check["caughtPct"]["oneHour10"]),
+        "g.caughtTwo15": str(check["caughtPct"]["twoHours15"]),
         "g.caught15": str(check["caughtPct"]["oneHour15"]),
+        "g.caughtDay15": str(check["caughtPct"]["wholeDay15"]),
+        "g.caughtDayLow15": str(check["caughtPct"]["wholeDayLow15"]),
         "g.caughtDay": str(check["caughtPct"]["wholeDay30"]),
+        "g.unusualDays": str(year["unusualDays"]["days"]),
+        "g.unusualMiss": str(year["unusualDays"]["missPct"]),
+        "g.unusualWeekMiss": str(year["unusualDays"]["weekMissPct"]),
+        "g.unusualYesterdayMiss": str(year["unusualDays"]["yesterdayMissPct"]),
+        "g.unusualYesterday": f"{year['unusualDays']['peakCutMw']['yesterday']:,}",
+        **{
+            f"g.cut{who.title()}{price}": f"{years:.0f}" if years else "Never"
+            for who in ("normal", "careful")
+            for price, years in year["cutPrice"][who]["paybackYears"].items()
+        },
+        "g.cutLimit": str(year["cutPrice"]["normal"]["noGainAboveBdt"]),
+        "g.cutLimitCareful": str(year["cutPrice"]["careful"]["noGainAboveBdt"]),
+        **{
+            f"g.worth{name}": f"{year['methods'][k]['valueBdt'] / 1e9:.1f}"
+            for name, k in (("Plan", "both"), ("Table", "timetable"), ("Rule", "betterRule"))
+        },
+        **{
+            f"g.unusual{name}": f"{year['unusualDays']['peakCutMw'][k]:,}"
+            for name, k in (("Both", "both"), ("Week", "week"), ("Table", "timetable"))
+        },
+        "g.carefulPayback": f"{year['carefulPlan']['paybackYears']:.0f}",
         "g.smaller": str(year["plansMadeSmaller"]),
         "g.octWind": f"{year['months'][9]['windAvoidedGwh']:.0f}",
         "g.octBoth": f"{year['months'][9]['bothAvoidedGwh']:.0f}",

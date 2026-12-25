@@ -40,6 +40,8 @@ DHAKA = timezone(timedelta(hours=6))
 OIL, COAL, GAS, SOLAR, WIND, SHED = 1, 2, 0, 4, 5, 8
 FUELS = ("gas", "liquid", "coal", "hydro", "solar", "wind", "nuclear", "imports")
 TRUST_LIMIT = 0.18  # an hour further than this from its expected value waits for a person
+DAY_LIMIT = 0.09  # and a whole day; 1 % of the real days of 2024 and 2025 were further off
+JUMP_LIMIT = 0.09  # and one hour that stands out this much from its neighbours; from 2024-2025
 EVENING = range(17, 23)  # official peak hours, 5 pm to 11 pm
 LIVE_PAGES = 5
 GENERIC_SEA_CURVE = GenericCurve(rated_kw=6200.0, v_in=3.0, v_rated=10.5, v_out=25.0)  # class g62
@@ -188,10 +190,20 @@ def data_check(x: DayInput) -> dict[str, Any]:
     level = float(np.median(off))
     hour = int(np.abs(off - level).argmax())
     worst = float(off[hour] - level)
-    if abs(level) > TRUST_LIMIT:
+    if abs(level) > DAY_LIMIT:
         return {"ok": False, "why": f"The whole of yesterday is {100 * level:+.0f} % off"}
     if abs(worst) > TRUST_LIMIT:
         return {"ok": False, "why": f"{hour:02d}:00 yesterday is {100 * worst:+.0f} % off"}
+    # The model's own miss changes slowly from hour to hour; a false reading is a sudden jump.
+    around = np.concatenate([off[1:2], off, off[-2:-1]])
+    jump = off - (around[:-2] + around[2:]) / 2
+    spot = int(np.abs(jump).argmax())
+    if abs(jump[spot]) > JUMP_LIMIT:
+        return {
+            "ok": False,
+            "why": f"{spot:02d}:00 yesterday stands out by {100 * jump[spot]:+.0f} % from the "
+            "hours next to it",
+        }
     return {"ok": True, "why": f"Largest gap {100 * abs(worst):.0f} %"}
 
 
@@ -201,11 +213,14 @@ class Limits:
 
     max_added_mw: float = 900.0
     blocked_hours: tuple[int, ...] = ()
+    careful: bool = False  # add nothing in hours that had power cuts the day before
 
-    def kwargs(self) -> dict[str, Any]:
+    def kwargs(self, cut_before: np.ndarray | None = None) -> dict[str, Any]:
         cap = min(self.max_added_mw, assumptions()["maxAddedMw"]["value"])
-        blocked = np.isin(np.arange(24), self.blocked_hours) if self.blocked_hours else None
-        return {"max_added_mw": cap, "blocked": blocked}
+        blocked = np.isin(np.arange(24), self.blocked_hours)
+        if self.careful and cut_before is not None:
+            blocked = blocked | (cut_before > 0)
+        return {"max_added_mw": cap, "blocked": blocked if blocked.any() else None}
 
 
 NO_LIMITS = Limits()
@@ -225,7 +240,10 @@ def _plan(
         if x.sea_forecast is None:
             raise NotFoundError("There is no wind forecast for that day.", code="WIND_NOT_FOUND")
         net, backup = calm - wind_mw * x.sea_forecast, calm
-    return flex.optimise(net, flex_loads(x.day, sizes), without_wind=backup, **limits.kwargs())
+    return flex.optimise(
+        net, flex_loads(x.day, sizes), without_wind=backup,
+        **limits.kwargs(x.before[:, SHED]),
+    )  # fmt: skip
 
 
 def _score(change: np.ndarray, hours: np.ndarray, spare_oil: bool = True) -> dict[str, float]:
@@ -322,13 +340,16 @@ def build_plan(
         "held": plan.held,
         "checks": SAFETY_CHECKS
         + ([WIND_CHECK] if wind_mw > 0 else [])
-        + ([BLOCKED_CHECK] if limits.blocked_hours else []),
+        + ([BLOCKED_CHECK] if limits.blocked_hours else [])
+        + ([CAREFUL_CHECK] if limits.careful else []),
         "dataCheck": trust,
         "needsPerson": not trust["ok"] and not data_checked,
         "limits": {
             "maxAddedMw": limits.max_added_mw,
             "blockedHours": sorted(set(limits.blocked_hours)),
+            "careful": limits.careful,
         },
+        "validUntil": f"{x.day + timedelta(days=1)}T00:00:00+06:00",  # nobody may use an old plan
         "savings": {
             k: ({a: round(b, 1) for a, b in v.items()} if isinstance(v, dict) else round(v, 1))
             for k, v in saved.items()
@@ -380,6 +401,13 @@ def is_genuine(plan: dict[str, Any]) -> bool:
     )
 
 
+def is_expired(plan: dict[str, Any], now: datetime | None = None) -> bool:
+    try:
+        return datetime.fromisoformat(plan["validUntil"]) <= (now or datetime.now(UTC))
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
 SAFETY_CHECKS = [
     "Every load still gets its full daily energy",
     "No group gets extra power outside its hours or above its limit",
@@ -389,6 +417,7 @@ SAFETY_CHECKS = [
 ]
 WIND_CHECK = "If every new wind farm stops, the plan still makes no higher peak"
 BLOCKED_CHECK = "No load is added in the hours the operator has blocked"
+CAREFUL_CHECK = "No load is added in the hours that had power cuts the day before"
 
 
 def replay(

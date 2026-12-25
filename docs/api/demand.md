@@ -1,6 +1,6 @@
 # Demand response API
 
-Base path `/api/v1/demand`. Public, no sign-in. Power is in MW per hour of the day (24 values, Bangladesh time).
+Base path `/api/v1/demand`. Everything is public except deciding: that needs an admin account. Power is in MW per hour of the day (24 values, Bangladesh time).
 
 | Method | Path | What it does |
 |---|---|---|
@@ -8,17 +8,19 @@ Base path `/api/v1/demand`. Public, no sign-in. Power is in MW per hour of the d
 | GET | `/assumptions` | Flexible loads, fuel costs, programme cost and tariffs, each with its source |
 | GET | `/backtest` | The one-year test: this plan, the fixed rule, one timetable a month, plain forecasts (yesterday, 7-day average) and perfect foresight on the same days; also other sizes of the groups, months, and how often a rule failed on the real day |
 | GET | `/wind-backtest` | The test year with new wind at sea: five cases, months, ranges, money, data check, the nine safety tests on every day, the power cuts avoided if oil plants have no spare power (`noSpareOilGwh`), and a plan made at 8 pm (`madeAtEight`) |
-| GET | `/drills` | Nine safety tests, run on the server at that moment |
+| GET | `/drills?day=2026-09-23` | Nine safety tests on that day, run on the server at that moment. Without `day`: 30 August |
 | POST | `/plan` | Plan one day |
 | POST | `/plan/csv` | The same plan as a table |
 | POST | `/plan/event` | The same plan as an event in the shape of OpenADR 3, signed. The shape is not certified |
-| POST | `/plan/verify` | Is this event unchanged since we signed it? |
+| POST | `/plan/verify` | Send a plan back: `genuine` (made here, unchanged), `approved` (by an operator, and plans are not stopped), `expired` |
+| GET | `/decisions` | The decision log: the last 20 rows without names, `stopped`, and `unchanged` (every seal fits) |
+| POST | `/decisions` | Admin only. `{"decision": "approved", "plan": {…}}` |
 
 ## POST /plan
 
 ```json
 { "day": "2026-10-12", "irrigation": 500, "rickshaws": 250, "cooling": 150, "industry": 150, "windMw": 1000,
-  "maxAddedMw": 900, "blockedHours": [3, 4] }
+  "maxAddedMw": 900, "blockedHours": [3, 4], "careful": false }
 ```
 
 All fields are optional. Leave out `day` to plan today from the live log. A load outside its season is ignored.
@@ -30,10 +32,26 @@ adds or removes), `loads`, `checks`, `savings`, `forecastErrorPct`, and `planId`
 the load added in one hour; 0 is the stop button and moves nothing. `blockedHours` are hours in which nothing may be added.
 
 If yesterday's data looks strange, the answer has `needsPerson: true` and no `signature`, and `/plan/csv` and `/plan/event` answer
-409 `DATA_NOT_CHECKED`. Send `dataChecked: true` after a person has looked at it.
+409 `DATA_NOT_CHECKED`, until an operator sends the decision `data_checked` for that day. If the strange data changes, it must be
+looked at again. What a visitor claims in the request does not count.
+
+`careful: true` adds nothing in hours that had power cuts the day before. After a day with cuts in all hours it moves nothing.
+
+`validUntil` is midnight at the end of the plan's day, and it is part of the signed text. Both files say in words that the plan is a
+simulation, whether an operator approved it, and until when it is valid; an event that nobody approved has `-NOT-APPROVED` in its name.
+
+## POST /decisions
+
+`decision` is `approved`, `rejected`, `data_checked` (each with `plan`, the same fields as `/plan`), `stopped` or `started` (without
+`plan`). The server makes the plan again; it does not trust a copy. While plans are stopped nothing can be approved and no file is
+given out; the simulation on the screen goes on. Errors: 401, 403 `ADMIN_ONLY`, 409 `PLANS_STOPPED`, `DATA_NOT_CHECKED`,
+`NOTHING_TO_CHECK`.
+
+Rows are only added: a database trigger refuses changes and deletes, and each row is sealed (HMAC) together with the row before it.
+A row that is cut off at the very end cannot be noticed this way. Nothing is switched by any of this.
 
 Errors: 404 for a day that is not in the log, 422 for bad input, 503 `LIVE_LOG_UNAVAILABLE` when the live log cannot be read.
 
 The API gives advice only. It has no connection to any equipment.
 
-New in the year tests: `weekMapePct` (forecast error of the 7-day average), `methods.betterRule` (the best simple rule we tried, chosen afterwards) and `highestHourMw` (the one highest hour of the year: before, with wind, with wind and plan). In a plan, `savings.planAdds` is what the plan adds after the wind has been counted.
+New in the year tests: `weekMapePct` (forecast error of the 7-day average), `methods.betterRule` (the best simple rule we tried, chosen afterwards) and `highestHourMw` (the one highest hour of the year: before, with wind, with wind and plan). `unusualDays` compares the ways on the fifth of days for which the AI expected the biggest change, `carefulPlan` is the money of the careful plan, `cutPrice` says how both plans pay back without spare oil power if a cut costs people more, and `dataCheck.caughtPct` says how many false readings are noticed. In a plan, `savings.planAdds` is what the plan adds after the wind has been counted.
