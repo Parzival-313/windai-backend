@@ -336,7 +336,7 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - **Data:** sourced facts are in `data/demand_assumptions.json` under `facts`. New tokens: `g.renewPct`, `w.openGw`, `w.openBillion`.
 - **Estimates without a public source:** 200 billion dollars for the bay, and 6 to 7 of 10 sites failing. The section "How sure we are of
   the big numbers" says so, and explains why the World Bank map shows 0 GW for Bangladesh.
-- **Nine steps:** 1, 2, 5, 6, 7, 8 are live; 3, 4, 9 exist only in the research code. That code gives 197 GWh a year for Cox's Bazar
+- **Nine steps:** 1, 2, 5, 6, 7, 8 are live; 3, 4, 9 exist only in the research code. That code gives 181 GWh a year (first noted as 197) for Cox's Bazar
   against about 86 in reality, so its results are not used on the platform.
 
 ## /docs corrected to the real scope — 2026-12-25
@@ -355,3 +355,8 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - **Team:** members have two new optional fields, `org` and `work`. Names are only in the database, not in the repository.
 - **Corrected:** the page said every AI text with an unknown number is rejected. That is true for AI comments and the agent tools, not for the free chat. The page now says so.
 - **Tests:** `frontend/tests/matrix.test.mjs` (every point has a row, nothing switched off is shown as running, every file named in a figure exists).
+
+## Nine-step method and data for the agents — 2026-12-25
+- Two new sections under Technical: "The nine-step method" (input, source, process, AI, output, reason, live version and lab version of each step) and "How the AI agents get and use the data". Two new figures in `js/docs/arch.js`: `steps` and `feed`. The short table under Proof stays and links to them.
+- The team's written method was compared with the lab code. The page shows both the goal and today's state: 15 years (lab run: 10), 75 places (46), 886 US farms for the turbine model (1,000 calculated examples), risk levels for storms (not built).
+- **Found in the lab code:** `assess_site.py` writes the wind corrected by the Global Wind Atlas back to the table and `compute_annual_aep` multiplies by the same factor again. Cox's Bazar, 60 MW: 180.6 GWh as written, 95.9 GWh with the factor used once, about 86 GWh in reality. Measured on a copy; the lab folder was not changed. `monthly_aep_breakdown` has the same double factor.
