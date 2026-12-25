@@ -24,6 +24,8 @@ class Settings(BaseSettings):
 
     # Runtime
     environment: str = "development"
+    # Render sets RENDER=true by itself. Only there may CF-Connecting-IP be trusted.
+    render: bool = False
     log_level: str = "INFO"
 
     # Infrastructure
@@ -46,6 +48,8 @@ class Settings(BaseSettings):
         default_factory=lambda: list(DEFAULT_GROQ_MODELS)
     )
     chat_rate_limit: str = "20/minute"
+    # Optional DSPy-exported summary prompt (scripts/optimize_summary.py). Blank = built-in.
+    summary_prompt_file: str | None = None
 
     # RAG embeddings (Gemini). Optional: without a key /docs/search returns 503 and chat skips RAG.
     gemini_api_key: SecretStr | None = None
@@ -55,6 +59,17 @@ class Settings(BaseSettings):
     open_meteo_timeout_seconds: float = Field(default=5.0, gt=0.0, le=30.0)
     forecast_cache_ttl_seconds: int = Field(default=1800, ge=0, le=86400)
     forecast_stale_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
+
+    # Delta Lake lakehouse (read-only at runtime; built offline by scripts/build_lake.py).
+    lake_path: Path = Path(__file__).resolve().parents[1] / "data" / "lake"
+
+    # Neo4j knowledge graph. Optional: without NEO4J_URI the graph tools answer
+    # GRAPH_UNAVAILABLE ("not configured"); the API itself always starts.
+    neo4j_uri: str | None = None
+    neo4j_user: str | None = None
+    neo4j_password: SecretStr | None = None
+    neo4j_database: str = "neo4j"
+    neo4j_timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
 
     # Browser origins allowed to call the API. Comma-separated in the env file.
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
@@ -84,7 +99,15 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
-        "admin_email", "admin_password", "groq_api_key", "gemini_api_key", mode="before"
+        "admin_email",
+        "admin_password",
+        "groq_api_key",
+        "gemini_api_key",
+        "neo4j_uri",
+        "neo4j_user",
+        "neo4j_password",
+        "summary_prompt_file",
+        mode="before",
     )
     @classmethod
     def _blank_is_none(cls, value: object) -> object:

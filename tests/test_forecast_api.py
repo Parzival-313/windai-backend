@@ -206,9 +206,7 @@ def test_forecast_requires_auth_and_owner_scoping(client, db, auth_headers):
     assert r_other.json()["error"]["code"] == "SITE_NOT_FOUND"
 
 
-def test_forecast_missing_coordinates_returns_actionable_422(
-    client, db, auth_headers, monkeypatch
-):
+def test_forecast_missing_coordinates_returns_actionable_422(client, db, auth_headers, monkeypatch):
     site = _create_site(client, auth_headers)
     orm_site = db.get(site_service.Site, uuid.UUID(site["id"]))
     assert orm_site is not None
@@ -326,9 +324,7 @@ def test_forecast_provider_failure_serves_stale_cache_with_flag_and_timestamp(
     assert any("stale cached forecast" in note.lower() for note in stale_data["assumptions"])
 
 
-def test_forecast_provider_failure_without_cache_returns_503(
-    client, auth_headers, monkeypatch
-):
+def test_forecast_provider_failure_without_cache_returns_503(client, auth_headers, monkeypatch):
     fake_redis = FakeRedis()
     monkeypatch.setattr(forecast_service, "_get_redis_client", lambda: fake_redis)
 
@@ -343,9 +339,7 @@ def test_forecast_provider_failure_without_cache_returns_503(
     assert r.json()["error"]["code"] == "FORECAST_UNAVAILABLE"
 
 
-def test_forecast_redis_down_falls_back_to_live_provider_cleanly(
-    client, auth_headers, monkeypatch
-):
+def test_forecast_redis_down_falls_back_to_live_provider_cleanly(client, auth_headers, monkeypatch):
     broken_redis = FakeRedis(fail_get=True, fail_set=True)
     monkeypatch.setattr(forecast_service, "_get_redis_client", lambda: broken_redis)
 

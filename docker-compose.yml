@@ -5,7 +5,11 @@
 name: aeolus
 
 x-app: &app
-  build: .
+  build:
+    context: .
+    args:
+      # Agent libraries for the AI agents screen (set INSTALL_AGENTS=0 for a smaller image).
+      INSTALL_AGENTS: ${INSTALL_AGENTS:-1}
   image: aeolus-backend:dev
   env_file: .env
   environment:
@@ -72,10 +76,27 @@ services:
 
   worker:
     <<: *app
-    command: celery -A app.worker.celery_app worker --loglevel=INFO --concurrency=1
+    # -B: also the clock that seals tomorrow's demand forecast each evening
+    command: celery -A app.worker.celery_app worker --loglevel=INFO --concurrency=1 -B --schedule /tmp/beat
     # The worker starts even if the API is down; it only needs db + redis.
 
+  # Optional, local development only (production uses Neo4j Aura). Start with:
+  #   docker compose --profile graph up neo4j
+  # then set NEO4J_URI=bolt://localhost:7687, NEO4J_USER=neo4j, NEO4J_PASSWORD=aeolus-local-dev
+  # and run `python -m app.cli load-graph`. The API runs fine without it.
+  neo4j:
+    image: neo4j:5
+    profiles: ["graph"]
+    environment:
+      NEO4J_AUTH: neo4j/aeolus-local-dev
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - aeolus_neo4j:/data
+
 volumes:
+  aeolus_neo4j:
   aeolus_pgdata:
   aeolus_cache:
   aeolus_models:

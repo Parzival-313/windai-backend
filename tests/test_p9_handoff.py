@@ -42,8 +42,7 @@ EXPECTED_PALLAB_REQUESTS = [
 def test_expected_routes_and_methods_registered():
     openapi_paths = app.openapi()["paths"]
     route_methods: dict[str, set[str]] = {
-        path: {m.upper() for m in ops}
-        for path, ops in openapi_paths.items()
+        path: {m.upper() for m in ops} for path, ops in openapi_paths.items()
     }
 
     expected = {

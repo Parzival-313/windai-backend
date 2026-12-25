@@ -1,5 +1,7 @@
 # AEOLUS Backend — System Design & Claude Code Handoff
 
+> **History.** This is the first plan, written before any code. What runs today is described in `api/`, `NEW_MODULES.md` and `PROGRESS.md`.
+>
 > Read this whole file before doing anything. It is the single source of truth for the backend.
 > Date of design: 2026-11-19 · Owner: Pallab (backend + ML) · Status: design agreed, no code written yet.
 

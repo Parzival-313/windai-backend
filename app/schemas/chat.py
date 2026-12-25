@@ -11,9 +11,21 @@ class ChatMessage(BaseModel):
     content: str = Field(min_length=1, max_length=8000)
 
 
+class DashboardState(BaseModel):
+    """What the user is looking at, so the assistant can act on it (all optional)."""
+
+    view: Literal["2d", "3d", "wind_map"] | None = None
+    panel: Literal["overview", "wind", "yield", "finance", "report", "assistant"] | None = None
+    basemap: Literal["satellite", "streets", "topo", "dark"] | None = None
+    theme: Literal["dark", "light"] | None = None
+
+
 class ChatIn(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=50)
     site_id: uuid.UUID | None = Field(
         default=None,
         description="Optional active site UUID for site-aware tool context.",
+    )
+    dashboard: DashboardState | None = Field(
+        default=None, description="Optional: the dashboard's current view, panel and basemap."
     )

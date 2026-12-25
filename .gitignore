@@ -24,6 +24,9 @@ data/*
 *.grib2
 *.zarr/
 *.parquet
+# ...except the small committed Delta lakehouse the API serves (see scripts/build_lake.py)
+!app/data/lake/
+!app/data/lake/**
 *.tif
 *.tiff
 *.joblib

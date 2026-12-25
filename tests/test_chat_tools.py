@@ -12,7 +12,7 @@ from app.api.routers import chat as chat_router
 from app.models.user import User
 from app.schemas.resource import DEMO_DISCLAIMER
 from app.schemas.sites import SiteCreate
-from app.services import chat_service, site_service
+from app.services import assistant_tools, chat_service, design_tools, site_service
 
 CHAT_URL = "/api/v1/chat"
 STREAM_URL = "/api/v1/chat/stream"
@@ -48,7 +48,10 @@ def _parse_sse(raw: str) -> list[dict | str]:
     for frame in raw.strip("\n").split("\n\n"):
         assert frame.startswith("data: ")
         payload = frame.removeprefix("data: ")
-        events.append(payload if payload == "[DONE]" else json.loads(payload))
+        event = payload if payload == "[DONE]" else json.loads(payload)
+        # progress frames (type "agent") have their own tests in test_chat_agents.py
+        if event == "[DONE]" or event["type"] != "agent":
+            events.append(event)
     return events
 
 
@@ -106,7 +109,7 @@ class ScriptedAsyncCompletions:
 
 def test_tool_definitions_match_p5_spec():
     names = [t["function"]["name"] for t in chat_service.CHAT_TOOLS]
-    assert names == [
+    assert names[:7] == [
         "list_sites",
         "get_resource",
         "get_yield",
@@ -115,7 +118,10 @@ def test_tool_definitions_match_p5_spec():
         "rank_bd_sites",
         "simulate_what_if",
     ]
-    for tool in chat_service.CHAT_TOOLS:
+    # then the site-design tools (tests/test_site_design.py) and the finance / forecast /
+    # dashboard tools (tests/test_assistant_tools.py)
+    assert names[7:] == [t["function"]["name"] for t in design_tools.TOOLS + assistant_tools.TOOLS]
+    for tool in chat_service.CHAT_TOOLS[:7]:
         assert tool["type"] == "function"
         params = tool["function"]["parameters"]
         assert params["type"] == "object"
@@ -220,9 +226,12 @@ def test_execute_tool_error_handling(db, admin_user):
     assert chat_service.execute_tool(db, admin_user, "get_yield", "{}")["error"] == (
         "MISSING_SITE_ID"
     )
-    assert chat_service.execute_tool(
-        db, admin_user, "get_yield", json.dumps({"site_id": "not-a-uuid"})
-    )["error"] == "INVALID_SITE_ID"
+    assert (
+        chat_service.execute_tool(
+            db, admin_user, "get_yield", json.dumps({"site_id": "not-a-uuid"})
+        )["error"]
+        == "INVALID_SITE_ID"
+    )
     assert chat_service.execute_tool(db, admin_user, "does_not_exist", "{}")["error"] == (
         "UNKNOWN_TOOL"
     )
@@ -413,9 +422,7 @@ def test_stream_chat_rejects_foreign_or_missing_site_id_before_groq(
     assert called is False
 
 
-def test_stream_chat_owner_scoping_inside_tool_call(
-    client, db, auth_headers, monkeypatch
-):
+def test_stream_chat_owner_scoping_inside_tool_call(client, db, auth_headers, monkeypatch):
     other = User(email="other-tool@example.com", password_hash="x")
     db.add(other)
     db.commit()
@@ -499,7 +506,7 @@ def test_stream_chat_enforces_four_round_cap_and_mid_loop_fallback(
 
     r = client.post(
         STREAM_URL,
-        json={"messages": [{"role": "user", "content": "Run 4 tool rounds"}]},
+        json={"messages": [{"role": "user", "content": "Check my sites 4 times"}]},
         headers=auth_headers,
     )
     assert r.status_code == 200

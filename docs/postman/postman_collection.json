@@ -1132,6 +1132,1243 @@
       ]
     },
     {
+      "name": "Site Design",
+      "description": "Assistant site design (docs/api/site-design.md).",
+      "item": [
+        {
+          "name": "List Regions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/regions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "regions"
+              ]
+            },
+            "description": "Named regions for suggestions."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('bay_of_bengal first', () => pm.expect(pm.response.json()[0].code).to.eql('bay_of_bengal'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suggest Locations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/suggestions?region=bay_of_bengal&metric=physics_cf&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "suggestions"
+              ],
+              "query": [
+                {
+                  "key": "region",
+                  "value": "bay_of_bengal"
+                },
+                {
+                  "key": "metric",
+                  "value": "physics_cf"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Searches Bangladesh's sea for the best places. Saves nothing. Optional: near, lat+lon, withinKm, priority, maxDepthM, minCoastKm, maxCoastKm."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('places are sea grid cells, search is explained', () => {",
+                  "  b.candidates.forEach(c => pm.expect(c.code).to.match(/^grid_/));",
+                  "  pm.expect(b.search.cellsSearched).to.be.above(3000);",
+                  "  pm.expect(b.dataNote).to.include('Not checked');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check Location",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/check?lat=21.775&lon=91.575",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "check"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "21.775"
+                },
+                {
+                  "key": "lon",
+                  "value": "91.575"
+                }
+              ]
+            },
+            "description": "Checks one place: depth, distance to the coast, cautions, yield. Give near, or lat and lon. Saves nothing."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('a suitable sea place', () => { pm.expect(b.atSea).to.eql(true); pm.expect(b.problems).to.eql([]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suggest Site Changes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/sites/{{siteId}}/suggestions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "sites",
+                "{{siteId}}",
+                "suggestions"
+              ]
+            },
+            "description": "Other turbine classes and better nearby points for {{siteId}}. Changes nothing."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Design Site",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/sites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "sites"
+              ]
+            },
+            "description": "A NEW assistant site at a place; direction and radius chosen automatically. Saves {{designSiteId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": 22.5,\n  \"lon\": 91.1,\n  \"model\": \"g36\",\n  \"count\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.environment.set('designSiteId', pm.response.json().site.id);",
+                  "pm.test('assistant origin, standard spacing', () => {",
+                  "  const s = pm.response.json().site;",
+                  "  pm.expect(s.origin).to.eql('assistant');",
+                  "  pm.expect(s.layoutInfo.relaxed).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Best Site",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/best-site",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "best-site"
+              ]
+            },
+            "description": "A NEW site at the best reference point of a region.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"bay_of_bengal\",\n  \"metric\": \"physics_cf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Variant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/sites/{{siteId}}/variant",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "sites",
+                "{{siteId}}",
+                "variant"
+              ]
+            },
+            "description": "'Edit' the safe way: a NEW site copied from {{siteId}} with changes. The source is untouched.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model\": \"g62\",\n  \"count\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('derived from the source', () => pm.expect(pm.response.json().site.derivedFrom).to.eql([pm.environment.get('siteId')]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Merge Sites",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/merge",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "merge"
+              ]
+            },
+            "description": "A NEW site with the turbines of 2-5 nearby sites (sources kept). Run the two 'Merge source' requests in Site Design Tests first.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"siteIds\": [\n    \"{{mergeSiteA}}\",\n    \"{{mergeSiteB}}\"\n  ],\n  \"model\": \"g36\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Propose Delete",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/sites/{{designSiteId}}/delete-proposal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "sites",
+                "{{designSiteId}}",
+                "delete-proposal"
+              ]
+            },
+            "description": "Proposes deleting an assistant site. Nothing is deleted. Saves {{proposalId}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code < 300) pm.environment.set('proposalId', pm.response.json().proposalId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Apply Proposal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/site-design/proposals/apply",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "site-design",
+                "proposals",
+                "apply"
+              ]
+            },
+            "description": "The user's confirmation: deletes the site of {{proposalId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"proposalId\": \"{{proposalId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Site Design Tests (temporary)",
+          "item": [
+            {
+              "name": "Merge source A",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/site-design/sites",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "site-design",
+                    "sites"
+                  ]
+                },
+                "description": "Nearby site A for Merge Sites.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"lat\": 22.5,\n  \"lon\": 91.1,\n  \"count\": 10\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                      "if (pm.response.code < 300) pm.environment.set('mergeSiteA', pm.response.json().site.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Merge source B",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/site-design/sites",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "site-design",
+                    "sites"
+                  ]
+                },
+                "description": "Nearby site B for Merge Sites.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"lat\": 22.52,\n  \"lon\": 91.13,\n  \"count\": 8\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                      "if (pm.response.code < 300) pm.environment.set('mergeSiteB', pm.response.json().site.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Unknown Region - 422",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/site-design/suggestions?region=atlantis",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "site-design",
+                    "suggestions"
+                  ],
+                  "query": [
+                    {
+                      "key": "region",
+                      "value": "atlantis"
+                    }
+                  ]
+                },
+                "description": "Bad region."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 422', () => pm.response.to.have.status(422));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Propose Delete Sample Site - 403",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/site-design/sites/{{coxBazarSiteId}}/delete-proposal",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "site-design",
+                    "sites",
+                    "{{coxBazarSiteId}}",
+                    "delete-proposal"
+                  ]
+                },
+                "description": "A seeded sample site is protected (SITE_PROTECTED)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 403', () => pm.response.to.have.status(403));",
+                      "pm.test('SITE_PROTECTED', () => pm.expect(pm.response.json().error.code).to.eql('SITE_PROTECTED'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Apply Bad Proposal - 400",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/site-design/proposals/apply",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "site-design",
+                    "proposals",
+                    "apply"
+                  ]
+                },
+                "description": "Tampered id.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"proposalId\": \"not-a-proposal\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 400', () => pm.response.to.have.status(400));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Merge Far Apart - 422",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/site-design/merge",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "site-design",
+                    "merge"
+                  ]
+                },
+                "description": "Two sample sites ~20 km apart cannot merge (MERGE_NOT_POSSIBLE).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"siteIds\": [\n    \"{{coxBazarSiteId}}\",\n    \"{{sirajganjSiteId}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 422', () => pm.response.to.have.status(422));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "MCP - suggest_site_locations",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  },
+                  {
+                    "key": "MCP-Protocol-Version",
+                    "value": "{{mcpProtocolVersion}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/mcp",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mcp"
+                  ]
+                },
+                "description": "Read-only ranking of candidate locations in the Bay of Bengal (Hatiya Island first with the demo data). Saves nothing.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 201,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"suggest_site_locations\",\n    \"arguments\": {\n      \"region\": \"bay_of_bengal\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                      "if (!pm.environment.get('mcpProtocolVersion')) {",
+                      "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "const r = pm.response.json().result || {};",
+                      "const s = r.structuredContent || {};",
+                      "pm.test('ok, ranked candidates', () => {",
+                      "  pm.expect(r.isError).to.not.eql(true);",
+                      "  pm.expect(s.status).to.eql('ok');",
+                      "  pm.expect(s.candidates).to.be.an('array').that.is.not.empty;",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "MCP - create_best_site",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  },
+                  {
+                    "key": "MCP-Protocol-Version",
+                    "value": "{{mcpProtocolVersion}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/mcp",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mcp"
+                  ]
+                },
+                "description": "CHANGES DATA: creates a NEW site (origin assistant) at the best Bay of Bengal reference point. Saves its id as designSiteId so the next request can propose deleting it.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 202,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"create_best_site\",\n    \"arguments\": {\n      \"region\": \"bay_of_bengal\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                      "if (!pm.environment.get('mcpProtocolVersion')) {",
+                      "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "const r = pm.response.json().result || {};",
+                      "const s = r.structuredContent || {};",
+                      "pm.test('a new assistant site', () => {",
+                      "  pm.expect(r.isError).to.not.eql(true);",
+                      "  pm.expect(s.site.origin).to.eql('assistant');",
+                      "  pm.environment.set('designSiteId', s.site.site_id);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "MCP - propose_delete_site - AI Site",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  },
+                  {
+                    "key": "MCP-Protocol-Version",
+                    "value": "{{mcpProtocolVersion}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/mcp",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mcp"
+                  ]
+                },
+                "description": "Proposes deleting the site made by `MCP - create_best_site`. Nothing is deleted: only the user applies it (POST /site-design/proposals/apply, or the app).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 203,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_delete_site\",\n    \"arguments\": {\n      \"site_id\": \"{{designSiteId}}\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                      "if (!pm.environment.get('mcpProtocolVersion')) {",
+                      "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "const r = pm.response.json().result || {};",
+                      "const s = r.structuredContent || {};",
+                      "pm.test('only a proposal', () => {",
+                      "  pm.expect(r.isError).to.not.eql(true);",
+                      "  pm.expect(s.proposed_only).to.eql(true);",
+                      "  pm.expect(s.proposal_id).to.be.a('string');",
+                      "  pm.environment.set('proposalId', s.proposal_id);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "MCP - propose_delete_site - Sample Site",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  },
+                  {
+                    "key": "MCP-Protocol-Version",
+                    "value": "{{mcpProtocolVersion}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/mcp",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mcp"
+                  ]
+                },
+                "description": "A sample (seeded) site cannot be proposed for deletion: tool error SITE_PROTECTED. Run seed-sites first.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 204,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_delete_site\",\n    \"arguments\": {\n      \"site_name\": \"Teknaf\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// MCP-Protocol-Version is saved by \"MCP - Initialize\"; fall back if it was not run.",
+                      "if (!pm.environment.get('mcpProtocolVersion')) {",
+                      "  pm.environment.set('mcpProtocolVersion', '2025-06-18');",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "const r = pm.response.json().result || {};",
+                      "const s = r.structuredContent || {};",
+                      "pm.test('tool error SITE_PROTECTED', () => {",
+                      "  pm.expect(r.isError).to.eql(true);",
+                      "  pm.expect(r.content[0].text).to.include('SITE_PROTECTED');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Handoff - Design Agent",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/chat/handoff",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "chat",
+                    "handoff"
+                  ]
+                },
+                "description": "Real Groq call (needs GROQ_API_KEY and the agents extras). The triage agent should hand over to design_agent. Asks only for suggestions, so nothing is saved; a 'create' question also fills site_actions.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Suggest the best locations for a new wind site in the Bay of Bengal. Do not create anything.\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('handled by design_agent, nothing created', () => {",
+                      "  const b = pm.response.json();",
+                      "  pm.expect(b.handled_by).to.eql('design_agent');",
+                      "  pm.expect(b.site_actions).to.eql([]);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Wind Map",
+      "description": "Global Wind Atlas map, display only (docs/api/wind-map.md).",
+      "item": [
+        {
+          "name": "Get Wind Map",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wind-map/gwa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wind-map",
+                "gwa"
+              ]
+            },
+            "description": "GWA wind map metadata: bounds, legend, image URL, attribution. Display only. The first call downloads from the Global Wind Atlas (~10 s)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('display only, CC BY', () => { const b = pm.response.json(); pm.expect(b.displayOnly).to.eql(true); pm.expect(b.attribution).to.include('CC BY 4.0'); pm.expect(b.bounds).to.have.lengthOf(4); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Wind Map Image",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wind-map/gwa.png",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wind-map",
+                "gwa.png"
+              ]
+            },
+            "description": "The coloured PNG overlay (transparent where GWA has no data)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('is a PNG', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Wind Map Point",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wind-map/gwa/point?lat=21.45&lon=91.98",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wind-map",
+                "gwa",
+                "point"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "21.45"
+                },
+                {
+                  "key": "lon",
+                  "value": "91.98"
+                }
+              ]
+            },
+            "description": "GWA mean wind speed at one point (Cox's Bazar here)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('has a value', () => pm.expect(pm.response.json().meanWsMs).to.be.a('number'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wind Map Tests (temporary)",
+          "item": [
+            {
+              "name": "Point Outside Map - null",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/wind-map/gwa/point?lat=10&lon=80",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "wind-map",
+                    "gwa",
+                    "point"
+                  ],
+                  "query": [
+                    {
+                      "key": "lat",
+                      "value": "10"
+                    },
+                    {
+                      "key": "lon",
+                      "value": "80"
+                    }
+                  ]
+                },
+                "description": "Outside Bangladesh: meanWsMs is null."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('null outside', () => pm.expect(pm.response.json().meanWsMs).to.eql(null));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Bad Latitude - 422",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/wind-map/gwa/point?lat=95&lon=91",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "wind-map",
+                    "gwa",
+                    "point"
+                  ],
+                  "query": [
+                    {
+                      "key": "lat",
+                      "value": "95"
+                    },
+                    {
+                      "key": "lon",
+                      "value": "91"
+                    }
+                  ]
+                },
+                "description": "lat out of range."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 422', () => pm.response.to.have.status(422));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Pallab - features",
       "description": "Backend feature endpoints added by Pallab (P1-P9).",
       "item": [
@@ -5921,7 +7158,7 @@
           ]
         },
         {
-          "name": "MCP - List Tools - 7 Tools",
+          "name": "MCP - List Tools - 14 Tools",
           "request": {
             "method": "POST",
             "header": [
@@ -5989,10 +7226,10 @@
                   "  pm.expect(b).to.not.have.property('error');",
                   "  pm.expect(b).to.have.property('result');",
                   "});",
-                  "pm.test('offers exactly the 7 documented tools', () => {",
+                  "pm.test('offers exactly the 13 documented tools', () => {",
                   "  const tools = pm.response.json().result.tools;",
-                  "  pm.expect(tools).to.be.an('array').with.lengthOf(7);",
-                  "  pm.expect(tools.map((t) => t.name)).to.have.members(['list_sites', 'list_turbine_classes', 'create_site', 'get_site_resource', 'estimate_yield', 'search_docs', 'rank_sites']);",
+                  "  pm.expect(tools).to.be.an('array').with.lengthOf(14);",
+                  "  pm.expect(tools.map((t) => t.name)).to.have.members(['list_sites', 'list_turbine_classes', 'create_site', 'get_site_resource', 'estimate_yield', 'search_docs', 'rank_sites', 'suggest_site_locations', 'check_location', 'suggest_site_changes', 'create_best_site', 'create_site_variant', 'merge_sites', 'propose_delete_site']);",
                   "});",
                   "pm.test('every tool has title, description, object inputSchema, and no ctx', () => {",
                   "  pm.response.json().result.tools.forEach((t) => {",

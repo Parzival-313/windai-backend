@@ -4,6 +4,8 @@
     docker compose exec api python -m app.cli create-admin --reset-password
     docker compose exec api python -m app.cli seed-sites
     docker compose exec api python -m app.cli ingest-docs
+    docker compose exec api python -m app.cli demand-backtest
+    docker compose exec api python -m app.cli seal-tomorrow
 
 `argparse` is the stdlib equivalent of Go's `flag` package (with subcommands).
 Passwords are only ever read interactively (`getpass`, no echo) — never from flags,
@@ -12,6 +14,7 @@ which would end up in shell history.
 
 import argparse
 import getpass
+import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -30,6 +33,28 @@ def _read_new_password(getpass_fn: Prompt) -> str:
     if first != second:
         raise AppError("Passwords do not match.", code="PASSWORD_MISMATCH")
     return first
+
+
+def demand_backtest_cmd() -> int:
+    from app.services import demand_proof, demand_service
+
+    result = demand_service.backtest()
+    text = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+    (demand_service.DATA / "demand_backtest.json").write_text(text + "\n", encoding="utf-8")
+    print(f"{result['days']} days: {result['methods']['plan']}")
+    proof = demand_proof.compute()
+    text = json.dumps(proof, ensure_ascii=False, separators=(",", ":"))
+    demand_proof.FILE.write_text(text + "\n", encoding="utf-8")
+    print(f"{proof['days']} days with wind: {proof['methods']['both']}")
+    return 0
+
+
+def seal_tomorrow_cmd() -> int:
+    from app.services import sealed_service
+
+    made = sealed_service.seal()
+    print(f"Sealed {made['day']} at {made['madeAt']}, sha256 {made['sha256']}")
+    return 0
 
 
 def create_admin(
@@ -110,6 +135,28 @@ def ingest_docs_cmd(
     return 0
 
 
+def load_graph_cmd(*, out: Callable[[str], None] = print) -> int:
+    """Load sites, turbines, turbine classes and reference sites from Postgres into Neo4j.
+
+    Idempotent (MERGE). Needs NEO4J_URI / NEO4J_USER / NEO4J_PASSWORD; without them it stops
+    with GRAPH_UNAVAILABLE instead of doing anything.
+    """
+    from app.graph import loader
+
+    with get_sessionmaker()() as db:
+        counts = loader.load_graph(db)
+    out(f"Graph load complete: {counts}")
+    return 0
+
+
+def set_role_cmd(email: str, role: str, *, out: Callable[[str], None] = print) -> int:
+    """Give an existing user a role. admin and super_admin can edit and publish /docs."""
+    with get_sessionmaker()() as db:
+        user = auth_service.set_role(db, email, role)
+        out(f"{user.email} is now {user.role}.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="AEOLUS operator CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -123,6 +170,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "seed-sites", help="Seed the 10 Bangladesh reference sites for the admin (idempotent)"
     )
+
+    sub.add_parser("load-graph", help="Load sites/turbines/reference data into Neo4j (idempotent)")
+
+    p_role = sub.add_parser("set-role", help="Give a user the role user, admin or super_admin")
+    p_role.add_argument("email")
+    p_role.add_argument("role", choices=("user", "admin", "super_admin"))
+
+    sub.add_parser(
+        "demand-backtest", help="Repeat the one-year demand-response test and save its result"
+    )
+    sub.add_parser("seal-tomorrow", help="Write tomorrow's demand forecast down, before the day")
 
     p_ingest = sub.add_parser(
         "ingest-docs", help="Embed rag_docs/*.md into PostgreSQL pgvector (doc_chunks)"
@@ -143,6 +201,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return create_admin(reset_password=args.reset_password, email=args.email)
         if args.command == "seed-sites":
             return seed_sites()
+        if args.command == "load-graph":
+            return load_graph_cmd()
+        if args.command == "set-role":
+            return set_role_cmd(args.email, args.role)
+        if args.command == "demand-backtest":
+            return demand_backtest_cmd()
+        if args.command == "seal-tomorrow":
+            return seal_tomorrow_cmd()
         if args.command == "ingest-docs":
             return ingest_docs_cmd(docs_dir=args.dir)
     except AppError as exc:

@@ -70,12 +70,10 @@ def get_site(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SiteOut:
 @router.get(
     "/{site_id}/resource",
     response_model=SiteResourceOut,
-    summary="Get nearest reference wind resource parameters for a site",
+    summary="Wind resource of a site (study-area grid cell at sea, else the nearest reference)",
     responses={**_401, **_404},
 )
-def get_site_resource(
-    site_id: uuid.UUID, user: CurrentUser, db: DbSession
-) -> SiteResourceOut:
+def get_site_resource(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SiteResourceOut:
     return resource_service.get_site_resource(db, user, site_id)
 
 
@@ -85,21 +83,17 @@ def get_site_resource(
     summary="Compute screening-level physics energy yield (AEP and capacity factor) for a site",
     responses={**_401, **_404},
 )
-def get_site_yield(
-    site_id: uuid.UUID, user: CurrentUser, db: DbSession
-) -> SiteYieldOut:
+def get_site_yield(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SiteYieldOut:
     return yield_service.get_site_yield(db, user, site_id)
 
 
 @router.get(
     "/{site_id}/yield/ml",
     response_model=SiteYieldMLOut,
-    summary="Compute ML-corrected screening energy yield (upper-range scenario) for a site",
+    summary="Compute AI-corrected screening energy yield (upper-range scenario) for a site",
     responses={**_401, **_404},
 )
-def get_site_yield_ml(
-    site_id: uuid.UUID, user: CurrentUser, db: DbSession
-) -> SiteYieldMLOut:
+def get_site_yield_ml(site_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SiteYieldMLOut:
     return ml_service.get_site_yield_ml(db, user, site_id)
 
 

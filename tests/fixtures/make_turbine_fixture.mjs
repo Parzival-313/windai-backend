@@ -1,6 +1,6 @@
 // Generates tests/fixtures/turbine_classes_js.json from the frontend's own JavaScript.
 //
-// It cuts the `MODELS` + `powerKW` source out of frontend/AeolusAi.html, runs it in Node,
+// It cuts the `MODELS` + `powerKW` source out of tests/fixtures/AeolusAi.reference.html, runs it in Node,
 // and records MODELS plus powerKW at many speeds. The Python tests compare the API and
 // app/physics/power.py against this file (design §12: "parity against fixtures produced
 // by the frontend's JS"). The SHA-256 of the cut-out source is stored too, so a test fails
@@ -14,10 +14,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 const START = "const MODELS = {";
 const END = "function rotorRPM(";
 
-const html = readFileSync("frontend/AeolusAi.html", "utf8").replace(/\r\n/g, "\n");
+const html = readFileSync("tests/fixtures/AeolusAi.reference.html", "utf8").replace(/\r\n/g, "\n");
 const i = html.indexOf(START);
 const j = html.indexOf(END, i);
-if (i < 0 || j < 0) throw new Error("MODELS / powerKW block not found in frontend/AeolusAi.html");
+if (i < 0 || j < 0) throw new Error("MODELS / powerKW block not found in tests/fixtures/AeolusAi.reference.html");
 const source = html.slice(i, j);
 
 const { MODELS, powerKW } = new Function(`${source}\nreturn { MODELS, powerKW };`)();
@@ -38,7 +38,7 @@ for (const [id, m] of Object.entries(MODELS)) {
 
 const fixture = {
   generatedBy: "tests/fixtures/make_turbine_fixture.mjs",
-  source: "frontend/AeolusAi.html",
+  source: "tests/fixtures/AeolusAi.reference.html",
   sourceSha256: createHash("sha256").update(source, "utf8").digest("hex"),
   models: MODELS,
   powerKw,

@@ -90,7 +90,7 @@ def test_guide_covers_the_step():
         "list the sites",
         "show the resource for cox_bazar",
         "estimate the yield for cox_bazar",
-        "No such tool yet",
+        "14 tools",
         "NOT_AUTHENTICATED",
         "INVALID_TOKEN",
         "TOKEN_EXPIRED",

@@ -220,7 +220,10 @@ def test_s6_environment_variables_are_empty_and_no_secrets():
         assert values[var]["value"] == "", var
         assert values[var]["enabled"] is True
     assert values["accessToken"]["value"] == ""
-    assert list(values)[-2:] == list(NEW_ENV)  # appended, nothing reordered
+    keys = list(values)
+    start = keys.index(NEW_ENV[0])
+    # appended together, nothing reordered (later steps may append after them)
+    assert keys[start : start + len(NEW_ENV)] == list(NEW_ENV)
     for path in (COLLECTION, ENVIRONMENT):
         raw = path.read_text(encoding="utf-8")
         assert JWT_RE.search(raw) is None, path.name

@@ -33,6 +33,14 @@ EXPECTED_TOOLS = {
     "estimate_yield",
     "search_docs",
     "rank_sites",
+    # AI site design (tests/test_mcp_site_design.py)
+    "suggest_site_locations",
+    "check_location",
+    "suggest_site_changes",
+    "create_best_site",
+    "create_site_variant",
+    "merge_sites",
+    "propose_delete_site",
 }
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -1,6 +1,6 @@
 """Site AI executive screening summary service (`POST /api/v1/sites/{id}/summary`).
 
-Reuses deterministic resource, physics yield, and ML-corrected yield services along
+Reuses deterministic resource, physics yield, and AI-corrected yield services along
 with Groq model fallback and error handling from `chat_service`. Kept reusable for
 API routes and Shadman's MCP tools.
 """
@@ -8,11 +8,15 @@ API routes and Shadman's MCP tools.
 import json
 import logging
 import uuid
+from pathlib import Path
 from typing import Any
 
 import groq
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.core.wording import NAMING_RULE
 from app.models.user import User
 from app.schemas.aep import SiteYieldOut
 from app.schemas.ml import SiteYieldMLOut
@@ -38,10 +42,10 @@ def build_summary_warnings(
     training_ws_min_ms: float,
     training_ws_max_ms: float,
 ) -> list[str]:
-    """Build deterministic screening warnings for physics vs ML upper scenario and extrapolation."""
+    """Build deterministic screening warnings for physics vs AI upper scenario and extrapolation."""
     warnings = [
         (
-            "Physics yield is the lower, conservative screening estimate; ML-corrected yield "
+            "Physics yield is the lower, conservative screening estimate; AI-corrected yield "
             "is an upper-range scenario learned from a small 30-site US demo dataset, not a "
             "prediction or bankable estimate."
         )
@@ -50,7 +54,7 @@ def build_summary_warnings(
         warnings.append(
             f"Extrapolating: site mean wind speed ({ml_yield.mean_ws_ms} m/s) is outside the "
             f"US training wind-speed range ({training_ws_min_ms}–{training_ws_max_ms} m/s); "
-            "treat the ML-corrected upper scenario with extra caution."
+            "treat the AI-corrected upper scenario with extra caution."
         )
     if physics_yield.n_turbines == 0:
         warnings.append(
@@ -109,6 +113,31 @@ def build_summary_payload(
     }
 
 
+def _tuned_prompt_text() -> str:
+    """Extra guidance + examples exported by `scripts/optimize_summary.py` (DSPy), if configured.
+
+    Off unless SUMMARY_PROMPT_FILE is set. A set but unreadable file is an error, never a silent
+    fall back to the built-in prompt. The built-in strict rules always stay in the prompt.
+    """
+    path = get_settings().summary_prompt_file
+    if not path:
+        return ""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        instructions = str(data["instructions"])
+        demos = [(str(d["metrics_json"]), str(d["summary"])) for d in data.get("demos", [])]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise AppError(
+            f"SUMMARY_PROMPT_FILE is set but unusable: {exc}",
+            code="SUMMARY_PROMPT_INVALID",
+            status_code=500,
+        ) from exc
+    text = f"\nTuned guidance:\n{instructions}"
+    for i, (metrics, summary) in enumerate(demos, 1):
+        text += f"\nExample {i} input (JSON): {metrics}\nExample {i} good summary: {summary}"
+    return text
+
+
 def build_summary_messages(
     payload: dict[str, Any], *, language: SummaryLanguage
 ) -> list[dict[str, str]]:
@@ -131,14 +160,15 @@ def build_summary_messages(
         "Never invent, estimate, extrapolate, or cite external statistics, financial/LCOE figures, "
         "or unprovided metrics.\n"
         "- Explicitly state that the physics yield is the lower, conservative screening estimate "
-        "and the ML-corrected yield is an upper-range scenario learned from a small 30-site US "
+        "and the AI-corrected yield is an upper-range scenario learned from a small 30-site US "
         "demo dataset (not a prediction or guarantee), citing the capacity-factor range "
         "(`range_cf.low` to `range_cf.high`) and `factor`.\n"
         "- If `ml_yield.extrapolating` is true, explicitly flag and warn that the site's mean "
         "wind speed is outside the US training range (extrapolating).\n"
         "- Explicitly state that all results are demo screening data, not bankable.\n"
+        f"{NAMING_RULE}"
         f"- {language_instruction}"
-    )
+    ) + _tuned_prompt_text()
     user_prompt = (
         "Generate the executive screening summary strictly from this supplied site data:\n"
         f"{json.dumps(payload, indent=2, ensure_ascii=False)}"

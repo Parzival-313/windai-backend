@@ -1,5 +1,7 @@
 # AEOLUS Frontend Integration Checklist (Vercel Repo: `windai-frontend`)
 
+> **History.** The frontend is now the `frontend/` folder of this repository and these steps are done.
+
 Concrete checklist of UI, API-client, and state changes needed in `windai-frontend` (`AeolusAi.html` / `https://aeolusai.vercel.app`) to integrate backend steps **P1–P8**.
 
 > **Important Convention Note:** Existing Auth, Turbine Classes, and Sites CRUD endpoints use `camelCase` JSON (`accessToken`, `layoutDir`, `layoutInfo`), whereas all P2–P8 screening/ML/summary/RAG/ranking/what-if endpoints and `ChatIn.site_id` use **`snake_case`** JSON. Handle both explicitly in the frontend API client.

@@ -58,6 +58,94 @@ Updated at the end of every step. Design: `docs/AEOLUS_Backend_Design_and_Handof
 - Run locally: in `windai-frontend`, `npm run dev`, then open http://localhost:5500/dashboard. If 5500 is busy the server moves to the next port, which `CORS_ORIGINS` rejects (sign-in shows "Can't reach the server").
 - End-to-end 2026-12-01: the user tested replies, a follow-up, reload and sign-out against the real API; CORS and expired-token handling checked. Markdown/LaTeX rendering was added afterwards and checked with a simulated reply only.
 
+## Side task — AI site design (2026-12-18; not in the design doc; part 1 of 3 = backend)
+- Goal: the assistant can suggest, create, "edit", merge and propose deleting sites ("Create the
+  best site in the Bay of Bengal"). **User decisions 2026-12-18:** the assistant never edits an
+  existing site (edit = a NEW variant site); merge = a NEW site, sources kept; delete only via a
+  proposal the user applies, and only for sites the assistant made; the sample (seed) sites and
+  the user's own sites are never touched; new sites are created directly (no Apply). Surfaces:
+  chat (part 1), frontend (part 2), MCP + handoff `design_agent` (part 3).
+- Migration `0006`: `sites.origin` (`user`/`seed`/`assistant`, check constraint; the ten sample
+  site names backfilled to `seed`), `sites.derived_from` (JSONB list of source ids),
+  `sites.ai_note`. `SiteOut` gains `origin`, `derivedFrom`, `aiNote`.
+- `app/services/site_design_service.py` + `/api/v1/site-design/*` (9 routes, see
+  `docs/api/site-design.md`), chat tools in `app/services/design_tools.py` (7 tools added to
+  `CHAT_TOOLS`, rules appended to `SYSTEM_PROMPT`), stream frame `{"type":"site_action"}` for the
+  app (hidden from the model). Proposal = signed JWT (`type=site_proposal`, own audience, 30 min).
+- Data limit stated everywhere: a location takes its nearest reference point's wind (no grid),
+  so "best site in a region" = best reference point there.
+- Auto radius grows until all turbines fit at the standard 4×7 D spacing (`relaxed=false`).
+  Merge keeps exact positions (`manual=true`), max 80 turbines / 6 km radius, one class.
+- Limit 50 assistant sites per user. Tests: `tests/test_site_design.py` (20). Postman folder
+  `Site Design` + `Site Design Tests (temporary)`; env vars `designSiteId`, `proposalId`,
+  `mergeSiteA`, `mergeSiteB`. `tests/test_postman_s6.py` env-order check relaxed (S6 vars stay
+  together, may be followed by later ones).
+- Live Groq check: "Create the best site in the Bay of Bengal" → new site at Hatiya Island,
+  g62, 25 turbines; "Change Cox's Bazar to g62 and 35 turbines" → new variant, Cox's Bazar
+  unchanged. The model once stated turbine specs from memory → rule added (specs only from
+  `list_turbine_classes`). Delete-by-chat not checked live yet (Groq quota, 503).
+- Status: ✅ part 1 passed (user ran the Docker tests, 2026-12-18). Postman folder
+  `Site Design Tests (temporary)` stays until the user says manual testing is done.
+
+## Side task — wind map + assistant dashboard control (2026-12-18; part 2 of the AI site design)
+- **User decisions 2026-12-18:** the Global Wind Atlas is shown as a **Wind map view next to
+  2D/3D, display only, never used in calculations** (GWA stays a calibration input of the ML
+  pipeline in `ml/gen_ml` only). ML for all grid positions comes later; the existing
+  `bob_offshore_grid.parquet` is synthetic/interpolated (152 synthetic + 115 IDW points), not
+  ERA5. Make the assistant as capable as possible with existing calculations, and let the user
+  run the dashboard with text alone.
+- **Finding:** the GWA calls in `ml/gen_ml` (`src/features/gwa_calibration.py`,
+  `src/pipeline/assess_site.py`) never worked: `api/gwa/custom/point` answers 400,
+  `api.globalwindatlas.info/api/WindData/libs` answers 404, and there is no cache file, so the
+  pipeline silently used scale 1.0 or its manual table. The working GWA route is the country
+  GeoTIFF (`/api/gis/country/BGD/wind-speed/100`), used now by the backend.
+- Backend: `/api/v1/wind-map/gwa`, `/gwa.png`, `/gwa/point` (public, display only, cached
+  30 days in `/data/cache/gwa`). New deps `tifffile`, `numpy`, `pillow` (uv.lock regenerated).
+  Rebuild with `--build-arg INSTALL_AGENTS=1` (a plain build drops the agent libraries).
+- Assistant: tools `get_financials`, `get_forecast`, `dashboard_action` (`ui_action` stream
+  frame); `ChatIn.dashboard` state; fallback on Groq 413 and on malformed tool calls mid-stream.
+- Frontend: Wind map button/view (`js/features/wind-map.js`), typed commands
+  (`js/features/dashboard-commands.js`, also used for `ui_action`), site cards (created site,
+  delete proposal with Apply/Discard), AI/Sample tags, `npm test` (Node built-in runner, 34 tests).
+  `AeolusAi.html` was changed (one button, two script tags) — Step 9 work done early.
+- Live Groq check: dashboard actions worked (select Cox's Bazar, show wind map). Full answers
+  were cut by the free-tier limits: each tool round sends ~3.3k tokens of prompt + tools plus
+  ~0.9k of docs, and qwen's limit is 7,000 input tokens/min (413 seen), so multi-step questions
+  need Groq Dev tier or waiting between questions.
+- Docs: `docs/api/wind-map.md`, `docs/api/site-design.md` §8. Postman folder `Wind Map` +
+  `Wind Map Tests (temporary)`.
+- Status: ✅ part 2 passed (user, 2026-12-18; on-screen check later). From here the user asked
+  to finish all remaining steps without a "pass" stop after each one.
+
+## Side task — ML pipeline GWA calibration fixed (2026-12-18; `ml/gen_ml`)
+- **Problem:** both GWA calls in `ml/gen_ml` were dead (`api/gwa/custom/point` → 400,
+  `api.globalwindatlas.info/api/WindData/libs` → 404), so every assessment silently used scale 1.0
+  or the manual table.
+- **Fix:** `src/features/gwa_calibration.py: query_gwa(lat, lon, heights)` reads the GWA v4 country
+  GeoTIFF (COG) over HTTP range requests with rasterio `/vsicurl/` (BGD; USA incl. Alaska for the
+  validation sites; a 3×3 mean when the pixel is empty), cache-first in
+  `data/processed/gwa_cache.json`. Outside the covered countries it returns `{}` → scale 1.0 with
+  a printed reason (never an invented value). `assess_site.get_gwa_wind_speed` uses it and keeps the
+  manual table as the offline fallback. New dependency `rasterio>=1.3` (`requirements.txt`).
+- **Double scaling fixed:** `assess_site` applied the GWA scale to the hub wind in step 3 and
+  again inside `compute_annual_aep` / `monthly_aep_breakdown`; those now get 1.0.
+- Report: the limitation row says whether GWA calibration was applied.
+- Tests: `ml/gen_ml/tests/test_gwa_calibration.py` (10, offline):
+  `.venv\Scripts\python.exe -m unittest discover -s tests` in `ml/gen_ml`.
+- Live: Cox's Bazar GWA 100 m 5.26 m/s; end-to-end `run_assessment.py --lat 21.4347 --lon 92.0053
+  --mw 60 --site cox_bazar --years 5` → scale 1.1336 (ERA5 4.29 → 4.86 m/s), P50 65,610 MWh/yr.
+- Still open (user: later): real ERA5 instead of the synthetic grid; ML for all grid positions.
+
+## Side task — AI site design part 3: MCP + handoff agents (2026-12-18)
+- MCP `/mcp`: six design tools (13 tools in all); no apply-proposal tool; MCP `create_site` is
+  marked `origin: assistant`. Handoff: `design_agent` specialist, `HandoffOut.site_actions`.
+- Tests pinning 7 tools now expect 13; Postman `MCP - List Tools - 7 Tools` renamed
+  `… - 13 Tools`. New Postman requests in `Site Design Tests (temporary)`.
+- Live Groq: "Suggest the best locations … Bay of Bengal" → `design_agent`, `suggest_locations`,
+  answer passed the number check, nothing saved.
+- Docs: `docs/api/site-design.md` §9, MCP Inspector and Antigravity guides, RUNBOOK A7 (13).
+- Full suite 813 passed (agents image), ruff clean.
+
 ## Step 9 — integrate (partly done early; sites sync manually tested)
 - Done in `windai-frontend/AeolusAi.html`: signed in, turbine classes come from `GET /turbine-classes` and sites from `GET /sites`; add, edit, drag, regenerate and delete are written back (`POST`, `PATCH`, `PUT …/turbines`, `DELETE`), 600 ms after the last change. The browser's layout is what gets saved. Sign-out and token refresh/logout are wired.
 - Signed out: the five browser-only demo sites, as before; they are never uploaded.
@@ -80,7 +168,7 @@ Updated at the end of every step. Design: `docs/AEOLUS_Backend_Design_and_Handof
 - **Rate limit** `LOGIN_RATE_LIMIT=5/minute` per IP on login and change-password; in-memory storage (single API process; counters reset on restart). Switch slowapi to Redis storage if the API ever runs multiple processes.
 - **Local Docker DB published on host port 5433** (a local Postgres already uses 5432).
 - **No object storage (S3/R2) in v0.1** — files live in Docker volumes (`/data/cache`, `/data/models`, `/data/artifacts`); raw datasets bind-mounted read-only from `HOST_DATA_DIR`.
-- Frontend reference copy in `frontend/AeolusAi.html`; original frontend handoff in `docs/AEOLUS_frontend_handoff.md` (where it conflicts with the design doc — e.g. nested assessment routes, backend forecast proxy — the design doc wins).
+- Frontend reference copy in `frontend/AeolusAi.html`; original frontend handoff in `docs/archive/AEOLUS_frontend_handoff.md` (where it conflicts with the design doc — e.g. nested assessment routes, backend forecast proxy — the design doc wins).
 - **Turbine-class JSON uses the frontend's `MODELS` keys** (`id, name, D, H, rated, vin, vr, vout, rpmMin, rpmMax`), not snake→camel of the DB columns — the frontend is the authority on field names and Step 9 can drop the API objects in for `MODELS`. DB columns keep the design §7 names (`rotor_d_m`, `hub_h_m`, `rated_kw`, `v_in`, …). Table is `turbine_classes` (plural, like `users`).
 - **Turbine values are placeholders (decision 2026-11-20):** keep the frontend's dummy `MODELS` numbers for Step 2; replace them with a new migration before Step 5 (see Open questions).
 - Turbine classes are read-only reference data: no create/update/delete endpoints (custom turbines are out of v0.1).
@@ -95,9 +183,283 @@ Updated at the end of every step. Design: `docs/AEOLUS_Backend_Design_and_Handof
 - Other users' sites → 404 `SITE_NOT_FOUND` (not 403). `PUT /turbines` keeps `count`, sets `layoutInfo.placed` to the list length; 0–80 items, ids `T01`–`T99`.
 - Per-turbine "Reset to layout" (frontend `resetTurbine`) is **not** in Step 3; decide in Step 9 (e.g. `PATCH …/turbines/{label}` with `{"manual": false}`).
 
+## First real-Groq run of the agents (2026-12-18, runbook A5/A10)
+Every agent path had only been tested with scripted fakes. Against Groq (`openai/gpt-oss-120b`), these failed and are fixed:
+- **Number guard** (`agents/common.py: extract_numbers`): models write negatives with typographic dashes (`–12,802,679,984.01`), which were read as positive, and dataset names (`EIA-923`) were read as numbers. Signs, ranges (`15.58%–27.96%`), digit-grouping spaces and codes glued to words are now handled; negatives are checked too (`abs(x) < 10` is skipped, not `x < 10`).
+- **Deep analysis** (`advisor_insight.build_insight`): one corrective retry with the rejection reason; the same guard checks the rewrite. The prompt now says to keep minus signs and not cite labels with digits.
+- **Handoff** (OpenAI Agents SDK): Groq rejects a *strict* tool with empty `properties` → the handoffs and `list_sites` are sent non-strict. Specialists did not know they were the agent handed to and answered with the disclaimer only → their prompt says so; a specialist answering with no tool call is `AGENT_OUTPUT_INVALID` (`check: tools`). One corrective retry, as above. Forcing `tool_choice="required"` was tried and dropped: Groq answers 400 when the model then replies in text.
+- **Anomaly explain** (smolagents): `tool_choice="auto"` (Groq 400 with "required"); smolagents' own 429 retry (waits of minutes) is off, and the worker thread is no longer awaited after `AGENT_TIMEOUT`.
+- **Typed errors**: provider failures in the three agent routes were bare 500s. Now 429/5xx → 503 `CHAT_UNAVAILABLE`, other provider errors → 502 `AGENT_MODEL_ERROR` (new) with the provider's message.
+- **Site names**: `_norm_name` ignores punctuation and a possessive "s", so "Cox Bazar" finds "Cox's Bazar" (agents and MCP).
+- **Test fix**: `test_missing_groq_key_is_chat_unavailable` deleted `GROQ_API_KEY`, so settings fell back to the developer's `.env` and called the real Groq; it now sets it empty.
+- **Model fallback** (`common.with_model_fallback`): the three agents try `GROQ_MODELS` in order. They move on when a model is rate-limited/unavailable (503) or Groq rejected that model's tool call (400 "failed to call a function", "tool call validation failed", "tool choice is required"); any other outcome is final. Each attempt starts with a fresh tool record. Client retries are off (`max_retries=0`) so a 429 moves on at once.
+- **Event-loop bug (found live):** the handoff's corrective retry ran a second `asyncio.run()` on the same HTTP client → "Event loop is closed" (seen as `SSLWantReadError`). Both runs now share one loop and the client is closed in it; the PydanticAI agent gets its own Groq client per request (the provider's default client is shared across loops).
+- **Limit to know:** the Groq free tier allows **100 requests/day** for `openai/gpt-oss-120b`; `qwen/qwen3.8-27b` has a very small per-minute token limit; `openai/gpt-oss-20b` sometimes invents tools (`open_file`), which is reported as `AGENT_MODEL_ERROR`.
+
+## Assistant agent team (2026-12-24)
+`POST /chat/stream` (the AI tab) now works as a team; `POST /chat` (plain text) is unchanged. API contract: `docs/api/chat-stream.md`.
+- **Routing** (`services/chat_agents.py`): a main agent picks 1-3 of 7 specialists (site, analytics, finance, design, docs, navigator, general) with one small JSON call to the **last** model in `GROQ_MODELS`; if that call fails, keyword rules decide.
+- **One tool loop, not one per agent:** the chosen specialists share a prompt holding only their rules and tools. This keeps requests small for the Groq per-minute token limits (a full-toolset request got 413 from qwen). Each step is reported under the agent that owns the tool.
+- **History** sent to the model is the last message plus recent ones (10 messages / 6000 characters).
+- **Rate limits:** when every model returns 429 with a `retry-after`, the stream waits up to 30 s in total and tells the app; otherwise it fails at once.
+- **Errors:** the stream opens before the first model call, so "all models failed" and a wrong key are now `error` events with HTTP 200 (were 503/502). A missing key and a foreign `site_id` are still HTTP errors.
+- **Site targets:** the AI can create or suggest a site for a capacity (`target_mw`) or a budget (`budget_bdt`), see `docs/api/site-design.md`.
+- **Docker:** `docker compose build` installs the agent libraries by default (`INSTALL_AGENTS=0` for the small image).
+- Checked against real Groq: site creation for 60 MW + finance, a 500 crore BDT budget, documentation, ranking, Bangla, general chat, a rate-limit wait.
+- **Limit to know:** the free tier is easily used up by several people at once; a paid Groq key is advisable for a live demo.
+
 ## Open questions (ask when the step arrives)
 - **Before Step 5: real turbine-class values.** The user confirmed (2026-11-20) that the frontend's *design* is correct but its *numbers* are placeholders — including `MODELS`, which migration `0003` seeded. The table structure and API stay; the values must be replaced (new migration) before Step 5 uses hub height and Step 6 uses the power curve. Same caution for every other number taken from the frontend (limits, losses, layout spacing, shear).
 - **Before Step 5 (with the real turbine classes):** stored layouts were generated with the placeholder rotor diameters. The migration that replaces the class values must also regenerate existing layouts (or a CLI must), otherwise spacing in D is wrong. Same for the placeholder layout numbers above if they change.
 - Step 4: dataset folder path (`HOST_DATA_DIR`), formats, variables, years, grid, bbox.
 - Step 7: length of ERA5 record available for climate training.
 - Step 9: real frontend origin for `CORS_ORIGINS`.
+
+## Study-area search (2026-12-24)
+
+- "Best site" now searches 3,615 sea cells (~5 km) inside Bangladesh's gazetted waters instead of
+  ranking the reference points. Data: `app/data/study_grid.csv`, built offline from local ERA5,
+  GEBCO and IBTrACS files by `scripts/build_study_grid.py`. The Global Wind Atlas stays display
+  only and the synthetic `bob_offshore_grid.parquet` is not used.
+- New: `app/services/study_grid.py`, `GET /site-design/check`, chat/MCP tool `check_location`
+  (MCP now has 14 tools), search options (near, radius, depth, coast distance, priority).
+- **Changed numbers:** a site at sea more than 5 km from a reference point now takes its own
+  cell's wind (yield, ML, finance). Sites on land or near a reference point are unchanged.
+- Safeguards: no foreign waters, 10 km from sea borders, Sundarbans caution zone, 5-50 m deep by
+  default; a failed search tells the model not to answer from memory; a place the user named is
+  put back if the model drops it; questions about places always include the design agent.
+- Known limits: wind detail ~28 km; no seabed, shipping, grid-connection or depth-based cost data.
+- Open: `rag_docs/01` and `02` changed, so the documentation index needs re-ingesting (Gemini).
+
+## Demand response and the live /docs page (2026-12-25)
+
+- **Demand response** (`docs/api/demand.md`): hourly national demand forecast (`physics/demand_model.py`, weights in
+  `data/demand_model.json`), load-shifting plan with five independent checks and scoring (`physics/flex.py`),
+  `services/demand_service.py`. Public page `/grid/`. Assistant tool `plan_demand` and a grid agent.
+- **Measured on 340 days of 2026 the forecast never saw:** error 3.68 % ("same as yesterday" 6.20 %). Simulated plan with
+  1,050 MW enabled: 463 MW off the peak, 517.5 of 3,665.6 GWh of power cuts avoided. Fixed 11 pm rule: 48 MW, worse peak on 143 days.
+  Repeat it with `python -m app.cli demand-backtest`; a test compares the result.
+- **Live log:** the operator's page sends an incomplete certificate chain, so its public intermediate certificate is
+  bundled (`data/grid_log_ca.pem`). Checks stay on. Renew the file if the operator changes its certificate.
+- **Docs page** (`docs/api/showcase.md`): `/docs` in the frontend, `/api/v1/showcase` in the API. On, off or dates;
+  draft, publish, versions, team photos, Markdown and PDF. While closed the API sends no content.
+- **Default access:** open only 10 June 00:00 to 14 June 23:59, Bangladesh time. An admin must turn it on for any other date.
+- **Roles:** migration 0007 adds `users.role`. The oldest account became `super_admin`; others: `python -m app.cli set-role`.
+- Known limits: no pilot, customer or expert review yet; load sizes and hours are estimates; the set-up cost is from the US;
+  national totals only; shifting alone does not lower CO2. The team list is empty until an admin fills it.
+
+## Monthly report, AI Sea Atlas, lab, agents page, command bar (2026-12-25)
+
+- **AI Sea Atlas:** `scripts/build_sea_atlas.py` (offline) writes `app/data/sea_atlas.json`; `GET /site-design/atlas`
+  serves it, public. Map view "Atlas" in the top bar (`js/features/sea-atlas.js`): build plan, wind partners, wind calendar, zones, limits.
+- **Report pages** (`js/features/report-visuals.js`) are monthly only; no daily or hourly curve. AI text is one line, reasons folded.
+- **Analytics lab** (`lab-agents.js`): 10,000 simulated futures, price against cost, site against site, turbine doctor
+  (simulated faults). Component status, SQL and time travel are no longer shown; their endpoints stay.
+- **AI agents page:** gives the real `/chat/stream` team a job and draws who works on it.
+- **Ask AI bar** at the bottom of the map: `command-bar.js` (Ctrl K) reads plain words into actions without an AI call; anything else goes to the assistant.
+- **Agent fix:** a question about saved sites that mentions money always includes the finance agent
+  (`include_finance`); before, the site agent could state costs from memory.
+- The documentation index was re-ingested after `rag_docs/01` changed.
+
+## AI across the app, Finance, report and PDF (2026-12-24)
+
+- **New API** (`docs/api/insights.md`): AI insight per topic with checked numbers, site scores, opportunity map.
+- **Left column:** AI copilot (`js/features/ai-copilot.js`): find a site, score and improve a site (always a new
+  copy), opportunity map, scores in the site list.
+- **Finance tab** rewritten in BDT (`finance.js`, `finance-model.js`): same formulas as `financial_service.py`,
+  live sliders, break-even and sensitivity. Default costs are the illustrative assumptions.
+- **Report:** ten complete years of ERA5 wind from Open-Meteo (browser side, cached in localStorage), new
+  10-year energy, Economics and Seasons pages. The empty ENSO/IOD page is gone.
+- **PDF:** `report-pdf.js` draws an A4 template with jsPDF (CDN, pinned with integrity) and IBM Plex Sans
+  (`frontend/Resources/fonts`, OFL). It is made on Preview or Download. The old print button was removed.
+- P50/P90 in the report cover year-to-year wind only and say so.
+- Known limits: the PDF is in English; letters outside the Latin alphabet in a site name are left out.
+
+## Ready for hosting (2026-12-25)
+
+- Steps to update the live site: `docs/HOSTING.md` (top of the repository). Nothing is pushed or deployed yet.
+- **Rate limits count each visitor.** Render's proxy made all visitors look like one address (5 sign-ins and 60 plans a
+  minute for everybody). `client_ip` reads `CF-Connecting-IP`, only when Render's own `RENDER=true` is set.
+- Plan, page and live limits are 240 a minute, because one Wi-Fi is one address.
+- `/docs` and `/grid/` say when the free server is waking up.
+- `DEMO_SCRIPT.md` and the old notes moved from `frontend/docs` to `docs`: everything in `frontend` is public online.
+- `render.yaml` sets `rootDir: backend`.
+
+## Docs page rewritten around wind siting (2026-12-25)
+
+- **User decision:** the page is about AEOLUS, choosing wind sites in Bangladesh and the Bay of Bengal. Demand response is off
+  the pitch. It stays as a side tool at `/grid/`, with one short section on the page.
+- **Numbers:** `services/wind_facts.py` fills the `wind` block and the `{{w.*}}` values; charts are in `frontend/js/docs/wind.js`.
+- **Open search:** `POST /site-design/try` (`docs/api/site-design.md`) drives the site finder.
+- **Check against the real plant** (`data/cox_bazar_plant.json` and the wind column of `data/grid_log.json`, 348 days): real 16.4 %
+  of 60 MW, our middle 21.8 % (15.6 to 28.0), physics 7.4 %, owner's expectation 27.7 %. A test fails if our middle stops
+  being closer than the owner's.
+- **Always say with it:** one plant; checked after it was built; our range is wide and also holds the owner's figure; another turbine
+  class; zero output in 36 % of hours for unknown reasons; counted as 66 MW the real share is about 15 %, just below our range.
+- Prices on the business slides (0.1 % of build cost) are our assumption.
+
+## Wind and demand in one story (2026-12-25)
+
+- **User decision:** wind stays the story, and the pitch must also answer every judging point, without naming the points in the
+  titles. This replaces "demand response is off the pitch" above. The map from point to slide is in `docs/DEMO_SCRIPT.md`.
+- **One plan for both:** `physics/flex.py` and `services/demand_service.py` plan around new wind farms at the best Sea Atlas places
+  (`data/sea_wind_2026.json`, made by `scripts/build_sea_wind.py`). New: stop button, closed hours, a limit per hour, a check that the
+  plan still holds when every new wind farm stops, a check of yesterday's data, signed plans, CSV and an OpenADR 3 shaped event.
+- **Test year** (`services/demand_proof.py`, result in `data/demand_wind_backtest.json`, repeat with `python -m app.cli demand-backtest`):
+  335 days, 1,000 MW of new wind, 1,050 MW of use that can wait. Power cuts avoided: wind alone 22.3 %, with the plan 27.6 %.
+  Peak for power plants 198 and 658 MW lower. Days with a worse peak: fixed rule 63, ours 4.
+- **Money:** moving use pays back in 6.1 years, wind in 19.5, both in 16.9. The fee and our own cost are assumptions.
+- **Page:** twelve new slides, demo in four steps (usage, forecast, control, savings), sixteen new or rewritten sections.
+- **Always say with it:** a simulation, no pilot, customer, expert review, security audit or certificate; the wind farms do not exist;
+  moving use without new wind raises CO2; the data check misses most errors of 15 %.
+
+## Pitch in 13 named sections, with animated figures (2026-12-25)
+
+- **User decision:** the deck is called YC-STYLE PITCH DECK. Slides are numbered and labelled Background, Problem, Solution, Why Now,
+  Product Demo, Market Opportunity, Business Model, Traction, Competition, Unique Advantage, Go-To-Market, Team, Vision.
+  The label is `label` on a section and can be edited in the admin panel.
+- **Figures instead of tables:** `frontend/js/docs/pitch.js` draws them, `frontend/css/pitch.css` holds the colour themes and the
+  movement. A figure is complete without movement, so print and "less motion" show the final state.
+- **Live demo** buttons lead to `/dashboard` from the top bar, the first screen, slide 5 and the bar while presenting.
+- **Business model:** wind developers first (Free, 49, 199, 500+ dollars a month, and single studies), utilities later (BDT 600 a kW a year).
+  The 100 million dollar mix is in `data/demand_assumptions.json` under `business`. All prices are assumptions.
+- **Documents:** the first Proof section answers each marking point by name with links. New: First customers, Checked a second time.
+  Left out as jargon: data lake, advisor frameworks, settings, hosting, tool lists. They stay in the repository's own documents.
+
+## Pitch rebuilt around the wind-site business: 14 slides (2026-12-25)
+
+- **User decision:** a new slide "The Problem We Solve" after Problem; the logo and what it solves on Solution; the 2030 target on
+  Why Now; the demand, not our price list, on Market; how we reach customers on Traction; nine steps on Unique Advantage; the order
+  of countries on Go-To-Market. The first menu entry is "YC pitch deck". On the docs page the product is called "Aeolus AI".
+- **Code:** eight figures in `frontend/js/docs/pitch-wind.js`, styles in `css/pitch-wind.css`, logo `Resources/aeolus-ai.svg`. The map
+  is `js/docs/land.js`, land cells of 0.75 degrees made from the GEBCO depth file. Older figures stay registered for older versions.
+- **Data:** sourced facts are in `data/demand_assumptions.json` under `facts`. New tokens: `g.renewPct`, `w.openGw`, `w.openBillion`.
+- **Estimates without a public source:** 200 billion dollars for the bay, and 6 to 7 of 10 sites failing. The section "How sure we are of
+  the big numbers" says so, and explains why the World Bank map shows 0 GW for Bangladesh.
+- **Nine steps:** 1, 2, 5, 6, 7, 8 are live; 3, 4, 9 exist only in the research code. That code gives 181 GWh a year (first noted as 197) for Cox's Bazar
+  against about 86 in reality, so its results are not used on the platform.
+
+## /docs corrected to the real scope — 2026-12-25
+- The page now describes one product: a pre-feasibility check of a virtual wind plant. Everything about demand response, power cuts and running the grid was taken out, because that is the government's work.
+- New `POST /api/v1/site-design/plant` (`wind_facts.try_plant`): place, turbine class and count in; layout, energy with its range, cost, nine money cases and break-even price out. Public, 240 a minute, saves nothing, 422 on land, in the Sundarbans or outside the data.
+- Live demo `frontend/js/docs/plant.js` (place, plant, energy, money, decision) replaces the grid demo and the old site finder. New figures `pitch-promise` and `pitch-prices`.
+- New sections: What we do and what we do not, From a point to a report, How a pilot would check us. Removed: test year, economics, day workflow, grid planner, control room, demand forecast, planner, measuring.
+- `showcase_live.py` hides `/api/v1/demand/*` and the Grid agent from the lists on the page. The endpoints, the agent and the `/grid/` page still exist in the app.
+- Tests: `test_wind_facts.py` (virtual plant), `test_showcase.py` and `docs-page.test.mjs` (no claim of grid control).
+
+## Product matrix, architecture figures, cover slide — 2026-12-25
+- **Matrix:** seven new sections under Product answer every point of the submission form (98 rows). Each row has an answer, the place in the code and a status: Runs, Filled in, Built switched off, Lab, While building, Team adds, Not used. `js/docs/arch.js` adds the counts, the filter and the search over the tables.
+- **Not claimed:** extra context per piece and cutting by meaning (document search), a local language model, Ollama, tunnels, a named AI-DLC framework. Neo4j, n8n and DSPy are shown as built but switched off.
+- **Figures:** `js/docs/arch.js` + `css/arch.css`: eight pictures with buttons on top (whole system, data flow, AI agents, AI report, document search, live and automatic, hosting and safety, how we built it). A box shows what it does, the tool, the file and its matrix points. All pictures are in the PDF.
+- **Cover:** Present starts with the cover (logo, name, team). The 14 slides keep their numbers.
+- **Team:** members have two new optional fields, `org` and `work`. Names are only in the database, not in the repository.
+- **Corrected:** the page said every AI text with an unknown number is rejected. That is true for AI comments and the agent tools, not for the free chat. The page now says so.
+- **Tests:** `frontend/tests/matrix.test.mjs` (every point has a row, nothing switched off is shown as running, every file named in a figure exists).
+
+## Nine-step method and data for the agents — 2026-12-25
+- Two new sections under Technical: "The nine-step method" (input, source, process, AI, output, reason, live version and lab version of each step) and "How the AI agents get and use the data". Two new figures in `js/docs/arch.js`: `steps` and `feed`. The short table under Proof stays and links to them.
+- The team's written method was compared with the lab code. The page shows both the goal and today's state: 15 years (lab run: 10), 75 places (46), 886 US farms for the turbine model (1,000 calculated examples), risk levels for storms (not built).
+- **Found in the lab code:** `assess_site.py` writes the wind corrected by the Global Wind Atlas back to the table and `compute_annual_aep` multiplies by the same factor again. Cox's Bazar, 60 MW: 180.6 GWh as written, 95.9 GWh with the factor used once, about 86 GWh in reality. Measured on a copy; the lab folder was not changed. `monthly_aep_breakdown` has the same double factor.
+
+## Lab code: double wind correction repaired — 2026-12-25
+- `assess_site.py` in the lab folder (not in git): `compute_annual_aep` and `monthly_aep_breakdown` no longer multiply by the Global Wind Atlas factor a second time. Old code, result and PDF are in `ignore/saves/2026-12-25-before-double-correction-fix`.
+- Cox's Bazar, 60 MW, same inputs: normal year 180.6 -> 95.9 GWh, bad year 173.9 -> 91.9 GWh, capacity factor 34.4 -> 18.2 %. The real plant makes about 86 GWh. The months add up to the year.
+- The lab's money result changes with it: cost of a unit 78 -> 137 USD per MWh, and no positive yearly return at the assumed price of 70 USD per MWh.
+- Not changed: the AI models. They were trained on the archive wind and do not use this factor. Steps 3, 4 and 9 stay out of the live platform.
+
+## Problem and solution slides — 2026-12-25
+- *The Problem We Solve* now says why today's way is slow, costly and a guess, and what each leads to: four jobs by hand, 20 places one after another, what world weather data misses, and what a failed mast costs.
+- *Solution* uses the same three columns, so each answer stands where its problem stood. The live search button stays. The slide says that finer wind steps are still in the lab and that prices are a plan.
+- From the team's text we changed: "documented" failure rate -> our estimate (no public source found); "tools do not exist" -> we know of none; AWS Truepower -> UL Solutions, its name today.
+- New rows in *How sure we are of each number*, and the full problem in *Project texts*.
+
+## Admin panel goes live by itself, new architecture figures, thank-you slide — 2026-12-25
+- **Admin, the bug:** after the first automatic save the Team form kept editing an old copy, so later typing was lost while the panel said "Draft saved". Fixed (`merge.js: adopt`).
+- **Admin, new:** a change goes live about 2.5 seconds after the last key (switch *Changes go live by themselves*, on by default). Changes made within 30 minutes stay one version (`publish` with `auto: true`); *Name this version* gives it a name. An unfinished name or email is said openly. Two people at once: both changes are kept (`merge`), before it threw one away.
+- **Open pages follow:** `GET /showcase/version` (public) and `GET /showcase/admin/state`; page, preview and panel look every 15 to 20 seconds, other tabs of the same browser at once. A closed page opens by itself. Never during Present or while a figure is in full screen.
+- **Product demo:** the red text "' ' is not a valid selector" at the first load is gone (`plant.js`).
+- **Architecture figures:** icons, six colours by kind, plain words for each box and step (`arch-look.js`), tool names behind a switch, lines only for the chosen box. **Full screen:** the whole picture, then one step at a time with the arrow keys.
+- **Slide 15, Thank You** (`pitch-thanks`): three facts, the sea, the team.
+
+## Cox's Bazar named, and the 41 % calculated step by step — 2026-12-25
+- "Our biggest plant makes 41 % less than planned" now names Cox's Bazar on the slide, in Proof, in the figures and in the texts for the form.
+- New section *Cox's Bazar: how we get 41 %* (`plant-gap`): eight steps from the live values, each with its source; every mention links to it, to the plan (TBS), the log (Power Grid) and "largest" (The Daily Star).
+- Found while checking: The Daily Star also reports 184 GWh in two years (92 a year, 37 % less) and a second, lower plan, 23 % of full power (121 GWh a year, 29 % less), and weaker wind as a possible reason. All three are shown.
+- **Links on slides:** during Present an inner link did nothing. It now opens the section over the slide; *Back to the slide* or Escape closes it.
+
+## The demand planner is back, as a simulation — 2026-12-25
+- The team chose to show it again. Wording rule: **Aeolus AI suggests, the government decides.** Nothing is connected, sent or switched. Tests on both sides check that the page says so.
+- **New slide 7, Demand Planner** (`planner`, visual `grid-demo`): usage, forecast, plan, savings on a real day, with up to 1,000 MW of virtual wind. The step "Control" is now "Plan". The savings step also gives the whole year, because one windy day looks too good. The deck has 16 slides.
+- **New in Proof:** what it is and who decides; the test on 340 days (463 MW lower peak against 48 for a fixed rule, 5 against 143 days with a higher peak); wind and moved use together (28 % fewer power cuts, range 22 to 36); seven rules and nine live tests; cost and payback. **Technical:** how it works.
+- **Said openly:** moved use alone burns more fuel (+BDT 4.2 billion, +594,000 t CO2); 1,050 MW is an assumption; no pilot; no check by a grid engineer.
+- The demand endpoints and the Grid agent are listed again; new values `g.alone*`; the page may now hold 100 sections (was 80; it has 81).
+
+## Harder tests for the planner, shorter talk, eleven bugs — 2026-12-25
+- **A fairer opponent.** The year test now also compares with one timetable a month, made from the days of the month before (442 MW, 9 days with a higher peak), the best timetable chosen afterwards (469), yesterday again (401) and the 7-day average (459). The daily plan with the AI forecast gives 463. So **choosing the hours well is what counts, and the AI forecast adds little.** The page, the talk and the script say so. "Most of the gain comes from a new plan each day" was wrong and is gone.
+- **What if the assumptions are wrong:** half, double and evenly used groups, and the MW that can move in each month (400 to 1,050).
+- **A false tick repaired.** A plan that was made smaller skipped the rule "allowed hours and power limit", but the list showed it as passed. The rule now is: no group gets *extra* power outside its hours or above its limit. It is checked in every plan (`flex.check`).
+- **Forecast and real day are kept apart:** the rules hold on the forecast. On the real day the highest hour was higher on 5 of 340 days and one hourly change steeper on 26.
+- **The nine safety tests run on all 335 days**, not on one: 3,011 of 3,015 stopped.
+- **Slides:** the savings step shows one year in one table (wind alone, simple rule, our plan). New button *Try to break it*. Prices of others now come from the listed sources. The build cost in the demo starts at the world average at sea, with the turbine that the search recommends (6.2 MW, before 3.6 MW), so the first answer is "maybe: measure first".
+- **Company income:** the way to 100 million dollars counts on wind checks only, no planner fee.
+- **Bugs fixed:** the public page drew over the admin panel when the admin came back to the tab; two admins changing the same section lost one change; cancelling *Name this version* stopped going live; five figures failed without wind data; one empty number could close the page; a short server error wiped an open page; an old search answer replaced a newer one in the demo; team emails stayed in the public data when the team was hidden; a strange signature gave an error; the panel did not follow changes after signing in there; the delete question promised too much.
+- **The weak spot of the savings:** use that moves into an hour with power cuts was always served by oil plants. Now both cases are in the year test and on the slide: with 1,000 MW of virtual wind the plan avoids 28 % of the cuts if oil can give more, 19 % if not (wind alone 22 %). Without wind it would then add 134 GWh of cuts. The lower highest hour stays. A careful plan that adds nothing in hours with cuts the day before: 24 % and 22 %, 416 MW.
+- **Made at 8 pm instead of midnight:** forecast error 4.1 % instead of 3.7 %, the result nearly the same (655 MW against 658).
+- **Strange data really waits for a person now:** no signature and no file (`409 DATA_NOT_CHECKED`) until `dataChecked` is sent. Before, the page only showed a warning.
+- **Credit for the plan corrected:** on one day the savings bar counted moved use first and gave the wind the rest. Now the wind comes first and the plan gets only what it adds (23 September: about 400 MWh instead of 2,682). The talk says: wind 198 MW, our plan adds 460, a simple rule 48.
+- **More opponents:** a better simple rule, chosen afterwards (not 5 pm to 1 am, use 2 am to 10 am: 323 MW, 6 worse days), and the planner without AI with new wind (657 MW against 658). The forecast itself is better than both simple ones: it misses by 3.7 %, yesterday by 6.2 %, the 7-day average by 7.8 %.
+- **The one highest hour of the year:** 18,995 MW; with 1,000 MW of virtual wind 18,732; with wind and plan 18,242.
+- **Small load test** (one laptop, 20 at the same time, 200 questions, no errors): day plan 0.2 s median, 0.31 s for 95 %; virtual plant 0.29 s and 1.9 s.
+- **Protected sea area:** the first place of the search (22.075 N, 91.225 E) lies about 500 m outside the Nijhum Dwip marine protected area (2019, 3,188 km²), and its 5 km square crosses the edge. The tool now warns in such squares. It does not rule them out: the area has several uses, and we have not read what the law allows. The corners come from a printed map, the coast side is simplified.
+- **Payback wording corrected:** the page said "never" if oil plants have no spare power. The sum does not show that. In that case the plan still saves fuel, but makes the power cuts worse, so we would not build it.
+- **The best simple rule we tried** stands on slide 7 now (with wind 515 MW, 4 days with a higher peak), instead of the weak one.
+
+## Demand planner: careful plan, operator sign-in, decision log, sharper meter check — 2026-12-25
+- **Careful plan** is now a button in step 3 (`careful: true`) and a row in the year table: it adds nothing in hours that had power cuts the day before. If oil plants have no spare power it avoids 22.1 % of the cuts (normal plan 18.6 %, wind alone 22.3 %); the highest hour falls by 416 MW instead of 658. Payback 9.4 years instead of 6.1. After a day with cuts in all 24 hours, such as 22 September, it moves nothing.
+- **Who decides:** migration `0008` adds `plan_decisions`. Only an admin account can approve, reject, release strange data or stop all plans (`POST /demand/decisions`). Before, any visitor could send `dataChecked: true`. The public log shows no names; a trigger refuses changes; each row is sealed to the one before.
+- **A plan now ends** at midnight of its day (`validUntil`, signed). `/plan/verify` says genuine, approved, expired.
+- **False meters:** an hour that stands out by 9 % from its neighbours is held too. One hour wrong by 15 % is now noticed in 100 % of the tests (before 17 %), by 10 % in 80 %. A whole day that is 9 % off is held as well (only 1 % of the real days of 2024 and 2025 were): a day 15 % too high or too low is noticed in 97 % (before 34 % and 7 %). 22 instead of 15 of 335 days wait for a person. Two hours in a row wrong by 15 %: only 50 %. Nine safety tests on 335 days: 3,015 of 3,015 passed; they are our own tests, with 30 % errors.
+- **The safety tests run on the day that is shown**, not always on 30 August.
+- **Where the AI helps:** on the 67 days for which it expected the biggest change it missed by 5.8 %, "same as yesterday" by 9.7 %, the 7-day average by 17.9 %; the plan took off 696 MW, the 7-day average 676, a timetable 658, "yesterday" 594. The days are chosen against the 7-day average, so "yesterday" is the rival to name.
+- **What a power cut costs:** without spare oil power the normal plan gains nothing once a unit that is cut off costs people more than BDT 46; the careful plan gains up to BDT 361 (`cutPrice`). The page has a table.
+- **The savings table on slide 7** now also shows our planner without AI (657 MW against 658), the price of the wind farms and the smaller CO₂ saving.
+- **Files** (CSV, event) say in words: simulation, approved or not, valid until when. The Plan step shows the same in one line.
+- **Tried and left out:** a price on every MW that is added to an expected power cut, and an AI forecast of the cuts. The best version was closer than "same as yesterday" (232 to 288 MW miss, depending on the model, against 267), but the plans did not get better. Even with the cuts known in advance the gain was small.
+- **Wrong sentence corrected:** the page said the money does not come back if oil plants have no spare power. The sum is the same in both cases, because a unit that is cut off is priced like a unit made with oil. What gets worse is the power cuts.
+- **Proof** starts with a short table for the challenge; repeated sentences are gone.
+
+## Demand planner for one business, sourced price of a power cut — 2026-12-25
+- **Why:** the plan for the country needs the government; a company can use the same four steps on its own meter today.
+- **AI for one site** (`app/physics/meter.py`, `app/data/meter_model.json`, 83 kB, plain numpy): 150 small trees, taught on 110 meters from Portugal (2011), tested on 45 others: 5.1 % miss, 7-day average 5.9, yesterday 6.1, four weekdays 6.9, last week 7.4; closest on 42 of 45. On an irregular steel factory (Korea, 2018) it loses (46 % against 42.6 %), so each day the way that missed least in the last 28 days is used (42.3 %).
+- **Savings, middle meter (303 kW), Bangladesh's factory price:** 10 % moved: BDT 31,000 a month (1 %), on 6 days a year the plan pushes the site above its own limit; 30 %: BDT 93,000 (3 %), 50 days ("same as yesterday": 62). The saving itself hardly depends on the forecast. The steel factory would save BDT 6,478 against a price of 6,017: the tool says "hardly worth it".
+- **Good for the grid too:** nothing is moved to 11 pm to 3 am. It is cheap then, but the grid log shows the worst power cuts of 2026 from midnight to 3 am (670 to 725 MW on average). The saving stays the same.
+- **Own file:** `POST /demand/meter`, 15, 30 or 60 minutes, several separators and date forms, gaps up to 3 hours, times that mark the end of a row, plain messages for bad files (unclear numbers, a meter register that only goes up, a site that closed), nothing stored. Slide 7 has the switch *The whole country / One business*.
+- **Price of a power cut** is sourced now: BDT 227 a unit (RAPID, November 2026) and 70 (World Bank, 2010). Without spare oil power neither plan is worth it at 227 (careful plan: 24 years); with it the normal plan pays back in half a year, and virtual wind alone in about 2. The page no longer calls the careful plan "the right choice" in that case. The page also says now why "6 years" and "close to break-even" are both right: without and with 10 % interest.
+- **Outside check:** RAPID counts 2,378.6 GWh not delivered from August to October 2026, our log 2,380.8.
+- **For the team:** `docs/FIELD_TRIAL.md` has the questions for five interviews and the sheet for a one-evening trial with a meter.
+
+## Sealed forecasts, nine zones, the AI as guard — 2026-12-26
+- **Sealed before the day:** `python -m app.cli seal-tomorrow` (after 5 pm, Bangladesh time) writes tomorrow's forecast and plan into `app/data/sealed/<day>.json` with a SHA-256 and never writes that file again. The worker does it at 8:10, 9:40 and 11:10 pm if it runs. `GET /demand/sealed` marks each file against the grid's log, hour by hour. The first one is 26 December 2026, made on 25 December at 5:51 pm with 15 hours of that day known. The time comes from our own clock; only a pushed commit shows it from outside. The plan is sealed too, but nobody follows it, so its effect stays a simulation.
+- **Nine zones:** `app/data/grid_zones.json` holds the evening demand and cuts of each zone from the Power Development Board (277 days; two days with typing errors left out). They agree with the grid log (correlation 0.99). Mymensingh uses 8.5 % of the evening power and has 24.6 % of the cuts; it lost 12.5 % of its evening use, Dhaka 2.2 %. If no zone could help another, 77 % of the evening effect would be left, and 84 % if users are signed up first where the cuts were worst. Single lines are not known.
+- **The AI as guard:** with about the same number of false alarms (18 to 23 of 335 days) the AI notices 97 % of the days that are false by 15 %, "same as yesterday" 28 to 40 %, the 7-day average 7 to 17 %.
+- **Two false hours in a row** hid each other. Now pairs are checked too: noticed in 100 % of the tests (before 49 %).
+- **Start with the timetable:** one timetable a month brings 97 % of the daily plan's value (BDT 5.5 billion a year with 1,000 MW of virtual wind). The page and the talk say so.
+- **Approve on the slide:** a signed-in operator can approve in step 3 during the talk.
+- **Bug fixed:** when two people opened "Today, live" at the same moment, the second one got an error. Now the second waits for the first reading.
+- **Tried and left out:** knowing the hours of the power cuts exactly would add less than one point (27.6 to 28.3 %).
+- **Proof on a clean computer:** `.github/workflows/proof.yml` computes the year tests again. It has not run yet, because it needs a push.
+- **Careful timetable tested:** adds nothing in hours with cuts on more than half of the days of the month before: 410 MW, 21.1 % of the cuts avoided without spare oil power (careful daily plan 416 MW and 22.1 %, wind alone 22.3 %). Stricter ones: 285 to 383 MW. In 2026 the cuts came in every hour of the day, so a timetable cannot avoid them.
+- **Mix tested:** timetable, and a new plan only if the AI expects 5 % more or less use than last week: 149 of 335 days, 651 MW.
+- **The daily plan does not pay on top of a timetable:** it adds BDT 0.15 billion a year and costs 1.39 to run. The page says so now. If all gas had to be imported, the payback against doing nothing would be 5 years instead of 6.
+- **Smaller and slower false data:** 5 % too high is noticed in 21 % of the tests, 10 % too low in 47 %, 10 % too high in 84 %. On the days that slipped through, the plan still took 625 to 746 MW off, with a higher peak on two days at most (`falseDays`).
+- **Just after midnight** the operator's log still lacks the last hours of the day before; "Today, live" failed then. Now the AI fills them in and the page says so (`openHours`).
+- **Slides:** the chart of today shows the sealed line itself; Savings starts with three numbers; slides 10 to 13 show fewer words in the talk (all on the page).
+- **A plain formula as rival** (`guard_formula.json`: yesterday, last week, warmth, weekday; fitted without AI on 10 February 2024 to 31 December 2025, like the AI). It misses by 4.7 % in 2026 and its plan takes 630 MW off (ours 658, 7-day average 657). As guard it notices 44 to 52 % of false days, and 64 to 67 % when it is made as strict as the AI. The AI notices 97 %.
+- **Automatic stop during the day, tried:** two hours in a row 8 % away from the forecast drop the rest of the plan. Stopped on 100 of 340 days; higher peaks 3 instead of 5, steeper changes 26 as before, but only 353 MW off instead of 463. It costs more than it helps, so the planner does not use it (`stopDuringDay`).
+- **Careful plan, said plainly:** without spare oil power it does hardly any harm (811 against 818 GWh with wind alone) and on 148 of 335 days it moves nothing. "Only the careful plan is right" is gone.
+- **Slide 7:** the table on Savings replaces a paragraph; a warning shows when use is added in hours that had cuts the day before (`addedInCutHoursMw`); approvals are labelled as a test by our team; "Today, live" shows yesterday until the first hour is published.
+- **Two mistakes found by our own review and repaired:** (1) the test of data that drifts slowly compared it with a clean past. With the forecast made from the same false days only 13 % (too high) and 2 % (too low) are noticed, not 84 and 47. The unnoticed weeks still take 635 to 655 MW off. (2) "Largest gap" on step 2 left out the shift of the whole day; now both are shown.
+- **The plain formula is on the slide:** 4.7 % over the year (AI 3.7), 8.2 % on the 67 unusual days (AI 5.8). A forecast made with 15 hours of the day known, like the first sealed one, misses by 4.4 %.
+- **10 GW at sea** now has the planner's 10 % for losses: 19 % of the electricity of 2023-24, not 21.
+- **Missing hours:** a live day may lack up to 3 hours in the operator's log; a straight line stands there. The page now says how many (`filledHours`), and a sealed day is marked only on hours that were published.
+- **Texts for the form** (pitch, problem, solution) now name the demand planner. Slide 2 shows the money as a range for the two plans.

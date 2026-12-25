@@ -53,9 +53,7 @@ def test_what_if_validation_and_unknown_turbine_class(client, auth_headers, db, 
         {"count": 81},
         {"count": 10, "unexpected": True},
     ):
-        r = client.post(
-            f"{SITES_BASE}/{site_id}/what-if", json=bad_payload, headers=auth_headers
-        )
+        r = client.post(f"{SITES_BASE}/{site_id}/what-if", json=bad_payload, headers=auth_headers)
         assert r.status_code == 422
         assert r.json()["error"]["code"] == "VALIDATION_ERROR"
 
@@ -69,7 +67,10 @@ def test_what_if_validation_and_unknown_turbine_class(client, auth_headers, db, 
 
     with pytest.raises(FieldValidationError):
         what_if_service.simulate_site_what_if(
-            db, admin_user, uuid.UUID(site_id), count=True  # type: ignore[arg-type]
+            db,
+            admin_user,
+            uuid.UUID(site_id),
+            count=True,  # type: ignore[arg-type]
         )
 
 

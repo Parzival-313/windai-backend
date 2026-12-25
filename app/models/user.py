@@ -7,7 +7,7 @@ the column options. Think of a Go struct with `db:"..."` tags that also knows it
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, func, true
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -20,10 +20,15 @@ def _now() -> datetime:
 class User(Base):
     # "user" is a reserved word in PostgreSQL, so the table is `users`.
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("role IN ('user', 'admin', 'super_admin')", name="role_valid"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(String(254), unique=True)  # stored lower-case
     password_hash: Mapped[str] = mapped_column(String(255))
+    # admin and super_admin may edit and publish /docs; only super_admin may give roles (CLI)
+    role: Mapped[str] = mapped_column(String(16), default="user", server_default="user")
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, server_default=func.now()

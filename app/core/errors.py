@@ -69,6 +69,61 @@ class ForbiddenError(AppError):
     code = "FORBIDDEN"
 
 
+class LakeUnavailableError(AppError):
+    """503. The Delta lakehouse is missing, unreadable, or the table/version is not there."""
+
+    status_code = 503
+    code = "LAKE_UNAVAILABLE"
+
+
+class GraphUnavailableError(AppError):
+    """503. Neo4j is not configured or not reachable. Never answered with substitute data."""
+
+    status_code = 503
+    code = "GRAPH_UNAVAILABLE"
+
+
+class QueryNotAllowedError(AppError):
+    """400. Free-form SQL / Cypher that is not a single read-only query."""
+
+    status_code = 400
+    code = "QUERY_NOT_ALLOWED"
+
+
+class AgentsUnavailableError(AppError):
+    """503. An optional agent framework is not installed (`uv sync --extra agents`)."""
+
+    status_code = 503
+    code = "AGENTS_UNAVAILABLE"
+
+
+class AgentTimeoutError(AppError):
+    status_code = 504
+    code = "AGENT_TIMEOUT"
+
+
+class AgentOutputInvalidError(AppError):
+    """502. The model's final answer failed a deterministic check (typed output, disclaimer)."""
+
+    status_code = 502
+    code = "AGENT_OUTPUT_INVALID"
+
+
+class AgentModelError(AppError):
+    """502. The model provider refused or broke the agent run (bad request, malformed tool
+    call). A rate limit or outage is reported as 503 CHAT_UNAVAILABLE instead."""
+
+    status_code = 502
+    code = "AGENT_MODEL_ERROR"
+
+
+class AgentToolFailureError(AppError):
+    """502. Every tool call of the run failed, so there is nothing true to report."""
+
+    status_code = 502
+    code = "TOOL_FAILURE"
+
+
 class FieldValidationError(AppError):
     """422 for a check that needs the database (e.g. "unknown turbine class") or looks at
     several items at once (duplicate labels). Same body as FastAPI's own validation errors:

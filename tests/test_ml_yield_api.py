@@ -163,9 +163,12 @@ def test_site_yield_ml_updates_on_model_change_and_zero_turbines(client, auth_he
     site_id = created.json()["id"]
 
     b1 = client.get(f"{SITES_BASE}/{site_id}/yield/ml", headers=auth_headers).json()
-    assert client.patch(
-        f"{SITES_BASE}/{site_id}", json={"model": "g62"}, headers=auth_headers
-    ).status_code == 200
+    assert (
+        client.patch(
+            f"{SITES_BASE}/{site_id}", json={"model": "g62"}, headers=auth_headers
+        ).status_code
+        == 200
+    )
     b2 = client.get(f"{SITES_BASE}/{site_id}/yield/ml", headers=auth_headers).json()
 
     assert b2["factor"] == b1["factor"]

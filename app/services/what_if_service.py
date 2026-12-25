@@ -1,6 +1,6 @@
 """Non-mutating what-if turbine count and class simulation service (B2).
 
-Computes baseline vs hypothetical physics and ML-corrected screening yield for an
+Computes baseline vs hypothetical physics and AI-corrected screening yield for an
 owner-scoped site without modifying the persisted site or turbine layout.
 Reusable across API routes, chat tools, and Shadman's MCP server.
 """
@@ -52,8 +52,10 @@ def simulate_site_what_if(
     turbine_class_id: str | None = None,
 ) -> SiteWhatIfOut:
     """Simulate a hypothetical turbine count (and optional turbine class) without DB writes."""
-    if not isinstance(count, int) or isinstance(count, bool) or not (
-        COUNT_MIN <= count <= COUNT_MAX
+    if (
+        not isinstance(count, int)
+        or isinstance(count, bool)
+        or not (COUNT_MIN <= count <= COUNT_MAX)
     ):
         raise FieldValidationError(
             "count",

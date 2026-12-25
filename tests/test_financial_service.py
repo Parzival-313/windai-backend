@@ -1,5 +1,7 @@
 """Unit tests for pure-Python financial screening calculations (PB2)."""
 
+import pytest
+
 from app.schemas.advisor import ASSUMPTION_LABEL, FinancialAssumptionsOverride
 from app.schemas.resource import DEMO_DISCLAIMER
 from app.services import financial_service
@@ -165,7 +167,7 @@ def test_discount_rate_zero_undiscounted_exact():
     assert out.ml.lcoe_bdt_per_mwh == 4_333.33
 
 
-def test_capacity_mw_derivation_and_no_irr_or_dscr():
+def test_capacity_mw_derivation_and_no_dscr():
     assert financial_service.compute_capacity_mw(10, 3600.0) == 36.0
     assert financial_service.compute_capacity_mw(0, 3600.0) == 0.0
 
@@ -177,5 +179,56 @@ def test_capacity_mw_derivation_and_no_irr_or_dscr():
     )
     dumped = out.model_dump(mode="json")
     serialized = str(dumped).lower()
-    assert "irr" not in serialized
     assert "dscr" not in serialized
+
+
+# --- IRR (pure-Python bisection) -----------------------------------------------------
+
+
+def test_irr_single_period_is_exact():
+    assert financial_service.irr_from_cashflows([-100.0, 110.0]) == pytest.approx(0.10, abs=1e-6)
+
+
+def test_irr_two_period_hand_calculated():
+    # 60/(1+r) + 60/(1+r)^2 = 100  ->  1/(1+r) = (-60 + sqrt(27600)) / 120  ->  r = 0.130662...
+    x = (-60.0 + 27_600.0**0.5) / 120.0
+    expected = 1.0 / x - 1.0
+    assert financial_service.irr_from_cashflows([-100.0, 60.0, 60.0]) == pytest.approx(
+        expected, abs=1e-6
+    )
+
+
+def test_irr_is_the_rate_where_npv_is_zero():
+    cashflows = [-1_000.0, 200.0, 300.0, 400.0, 500.0]
+    irr = financial_service.irr_from_cashflows(cashflows)
+    assert irr is not None
+    assert financial_service._npv_at(cashflows, irr) == pytest.approx(0.0, abs=1e-4)
+
+
+def test_irr_none_without_sign_change():
+    assert financial_service.irr_from_cashflows([-100.0, 0.0, 0.0]) is None  # never pays back
+    assert financial_service.irr_from_cashflows([-100.0, 1.0, 1.0]) is None  # IRR below -50 %
+    assert financial_service.irr_from_cashflows([100.0, 50.0]) is None  # no outlay
+    assert financial_service.irr_from_cashflows([]) is None
+
+
+def test_scenario_irr_consistent_with_npv_at_irr():
+    out = financial_service.evaluate_site_financials(
+        physics_aep_mwh=50_000.0, ml_aep_mwh=120_000.0, n_turbines=10, rated_power_kw=3600.0
+    )
+    for scenario in (out.physics, out.ml):
+        if scenario.irr is not None:
+            assert scenario.irr_note is None
+        else:
+            assert scenario.irr_note == financial_service.IRR_NO_SOLUTION_NOTE
+    # More energy for the same capex -> a higher return.
+    assert out.physics.irr is not None and out.ml.irr is not None
+    assert out.ml.irr > out.physics.irr
+
+
+def test_zero_aep_has_no_irr_and_says_why():
+    out = financial_service.evaluate_site_financials(
+        physics_aep_mwh=0.0, ml_aep_mwh=0.0, n_turbines=0, rated_power_kw=3600.0
+    )
+    assert out.physics.irr is None
+    assert out.physics.irr_note == financial_service.IRR_ZERO_AEP_NOTE

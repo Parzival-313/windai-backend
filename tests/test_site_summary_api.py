@@ -357,9 +357,7 @@ def test_summary_busy_or_missing_model_falls_back(client, auth_headers, fake_gro
     assert [c["model"] for c in completions.calls] == chat_service.MODELS[:2]
 
 
-def test_summary_400_decommissioned_and_timeout_fall_back(
-    client, auth_headers, fake_groq, caplog
-):
+def test_summary_400_decommissioned_and_timeout_fall_back(client, auth_headers, fake_groq, caplog):
     import logging
 
     decomm = _status_error(

@@ -30,6 +30,7 @@ from app.schemas.advisor import (
     AdvisorActionOut,
     AdvisorActionStatus,
     AdvisorIn,
+    AdvisorInsightOut,
     AdvisorLanguage,
     AdvisorMLOut,
     AdvisorOut,
@@ -43,6 +44,7 @@ from app.schemas.advisor import (
 )
 from app.schemas.resource import DEMO_DISCLAIMER
 from app.services import (
+    advisor_insight,
     chat_service,
     financial_service,
     ml_service,
@@ -55,7 +57,8 @@ from app.services.chat_service import ChatUnavailableError
 
 logger = logging.getLogger(__name__)
 
-MAX_LLM_CALLS = 2
+MAX_LLM_CALLS = 2  # understand + report; deep analysis adds DEEP_EXTRA_LLM_CALLS
+DEEP_EXTRA_LLM_CALLS = 2  # one financial commentary + one comparison commentary
 UNDERSTAND_MAX_TOKENS = 256
 ANSWER_MAX_TOKENS = 1600
 SINGLE_SITE_NOTE = "single site, no comparison"
@@ -98,6 +101,7 @@ class AdvisorState(TypedDict):
     requested_site_ids: list[str] | None
     requested_language: AdvisorLanguage | None
     requested_assumptions: dict[str, Any] | None
+    deep_analysis: bool
     resolved_language: AdvisorLanguage
     intent: str
     selected_site_ids: list[str]
@@ -108,6 +112,8 @@ class AdvisorState(TypedDict):
     report: dict[str, Any]
     llm_calls: int
     answer: str
+    financial_insight: dict[str, Any] | None
+    comparison_insight: dict[str, Any] | None
 
 
 def _elapsed_ms(started: float) -> float:
@@ -484,7 +490,7 @@ def _technical_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
                     "technical.resource",
                     "service",
                     "completed",
-                    f"Matched nearest reference '{resource.matched_reference.name}' "
+                    f"Matched wind data '{resource.matched_reference.name}' "
                     f"(mean {resource.mean_ws_ms} m/s).",
                     _elapsed_ms(t_res),
                 )
@@ -535,7 +541,7 @@ def _technical_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
                     "technical.ml_yield",
                     "service",
                     "completed",
-                    f"Computed ML upper-range yield for '{site.name}' "
+                    f"Computed AI upper-range yield for '{site.name}' "
                     f"({ml.corrected_aep_mwh} MWh/yr, extrapolating={ml.extrapolating}).",
                     _elapsed_ms(t_ml),
                 )
@@ -547,7 +553,7 @@ def _technical_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
                     "technical.ml_yield",
                     "service",
                     "failed",
-                    f"Failed to compute ML yield for '{site.name}'.",
+                    f"Failed to compute AI yield for '{site.name}'.",
                     _elapsed_ms(t_ml),
                 )
             )
@@ -588,8 +594,34 @@ def _technical_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
     return {"sites": evaluated_sites, "actions": actions, "sources": sources}
 
 
+def _deep_insight(
+    state: AdvisorState, config: RunnableConfig, kind: str, facts: list[dict[str, Any]]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """One guarded LLM commentary (deep analysis). Returns (insight dict, action dict)."""
+    t0 = time.perf_counter()
+    client = _runtime_from_config(config)["client"]
+    insight = advisor_insight.build_insight(
+        kind=kind,
+        facts=facts,
+        complete=lambda messages: _complete_groq(
+            client, messages, max_tokens=advisor_insight.INSIGHT_MAX_TOKENS, temperature=0.2
+        ),
+    )
+    status = "completed" if insight.status == "ok" else "failed"
+    detail = (
+        f"via {insight.model_used}" if insight.status == "ok" else f"failed: {insight.error_code}"
+    )
+    action = _action_dict(
+        f"{kind}.llm_commentary",
+        "llm",
+        status,
+        f"Deep-analysis {kind} commentary {detail}.",
+        _elapsed_ms(t0),
+    )
+    return insight.model_dump(mode="json"), action
+
+
 def _financial_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
-    del config  # Pure Python financial evaluation over already-fetched technical numbers.
     actions = list(state["actions"])
     sources = list(state["sources"])
     sites = state["sites"]
@@ -646,7 +678,7 @@ def _financial_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
                     "service",
                     "completed",
                     f"Computed BDT LCOE/NPV for '{site_name}' "
-                    f"(physics LCOE {phys_lcoe}; ML LCOE {ml_lcoe}).",
+                    f"(physics LCOE {phys_lcoe}; AI LCOE {ml_lcoe}).",
                     _elapsed_ms(t0),
                 )
             )
@@ -664,11 +696,22 @@ def _financial_node(state: AdvisorState, config: RunnableConfig) -> dict[str, An
             )
         updated_sites.append(site_copy)
 
-    return {"sites": updated_sites, "actions": actions, "sources": sources}
+    update: dict[str, Any] = {"sites": updated_sites, "actions": actions, "sources": sources}
+    if state["deep_analysis"]:
+        facts = [
+            advisor_insight.financial_facts(s, overrides)
+            for s in updated_sites
+            if s.get("financial") is not None
+        ]
+        if facts:
+            insight, action = _deep_insight(state, config, "financial", facts)
+            update["financial_insight"] = insight
+            update["actions"] = [*actions, action]
+            update["llm_calls"] = state["llm_calls"] + 1
+    return update
 
 
-def _compare_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
-    del config  # Pure computation over evaluated site dicts.
+def _rank_sites(state: AdvisorState) -> dict[str, Any]:
     t0 = time.perf_counter()
     actions = list(state["actions"])
     sites = state["sites"]
@@ -753,6 +796,17 @@ def _compare_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]
     return {"ranking": ranking_rows, "actions": actions}
 
 
+def _compare_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
+    update = _rank_sites(state)
+    if state["deep_analysis"] and state["sites"]:
+        facts = [advisor_insight.comparison_facts(s) for s in state["sites"]]
+        insight, action = _deep_insight(state, config, "comparison", facts)
+        update["comparison_insight"] = insight
+        update["actions"] = [*update["actions"], action]
+        update["llm_calls"] = state["llm_calls"] + 1
+    return update
+
+
 def _report_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
     rt = _runtime_from_config(config)
     client = rt["client"]
@@ -779,7 +833,8 @@ def _report_node(state: AdvisorState, config: RunnableConfig) -> dict[str, Any]:
         )
     )
 
-    if llm_calls >= MAX_LLM_CALLS:
+    limit = MAX_LLM_CALLS + (DEEP_EXTRA_LLM_CALLS if state["deep_analysis"] else 0)
+    if llm_calls >= limit:
         raise RuntimeError("Advisor LLM call limit exceeded before report step.")
 
     t_llm = time.perf_counter()
@@ -832,6 +887,10 @@ def _compiled_advisor_graph() -> Any:
     return builder.compile()
 
 
+def _insight_or_none(raw: dict[str, Any] | None) -> AdvisorInsightOut | None:
+    return None if raw is None else AdvisorInsightOut.model_validate(raw)
+
+
 def run_advisor(
     db: Session,
     owner: User,
@@ -849,9 +908,7 @@ def run_advisor(
         ),
         "requested_language": body.language,
         "requested_assumptions": (
-            body.assumptions.model_dump(exclude_none=True)
-            if body.assumptions is not None
-            else None
+            body.assumptions.model_dump(exclude_none=True) if body.assumptions is not None else None
         ),
         "resolved_language": _detect_language(body.question, body.language),
         "intent": "general",
@@ -863,6 +920,9 @@ def run_advisor(
         "report": {},
         "llm_calls": 0,
         "answer": "",
+        "deep_analysis": body.deep_analysis,
+        "financial_insight": None,
+        "comparison_insight": None,
     }
 
     graph = _compiled_advisor_graph()
@@ -889,5 +949,7 @@ def run_advisor(
         report=AdvisorReportOut.model_validate(final_state["report"]),
         actions=[AdvisorActionOut.model_validate(a) for a in final_state["actions"]],
         sources=final_state["sources"],
+        financial_insight=_insight_or_none(final_state["financial_insight"]),
+        comparison_insight=_insight_or_none(final_state["comparison_insight"]),
         disclaimer=DEMO_DISCLAIMER,
     )

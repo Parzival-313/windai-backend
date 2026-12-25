@@ -21,6 +21,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
+SITE_ORIGINS = ("user", "seed", "assistant")
+
 
 def _now() -> datetime:
     return datetime.now(UTC)
@@ -38,6 +40,7 @@ class Site(Base):
         CheckConstraint("radius_m > 0", name="radius_positive"),
         CheckConstraint("turbine_count >= 1", name="count_positive"),
         CheckConstraint("layout_dir_deg >= 0 AND layout_dir_deg < 360", name="layout_dir_range"),
+        CheckConstraint(f"origin IN {SITE_ORIGINS!r}", name="origin_valid"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -55,6 +58,13 @@ class Site(Base):
     layout_aligned: Mapped[bool] = mapped_column(default=False, server_default=false())
     color: Mapped[str] = mapped_column(String(7))  # "#36cfc0"
     layout_info: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # Who made the site: "user" (the app), "seed" (the CLI's Bangladesh demo sites) or
+    # "assistant" (an AI design action). The assistant never edits or deletes "user"/"seed"
+    # sites; it may only delete its own, and only after the user applies a proposal.
+    origin: Mapped[str] = mapped_column(String(16), default="user", server_default="user")
+    # Ids of the sites an assistant site was derived from (variant: one, merge: several).
+    derived_from: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    ai_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, server_default=func.now()
     )

@@ -126,6 +126,9 @@ def site_out(site: Site) -> SiteOut:
         layout_info=LayoutInfoOut.model_validate(site.layout_info),
         turbines=turbines_out(site),
         warnings=warnings,
+        origin=site.origin or "user",
+        derived_from=[uuid.UUID(x) for x in (site.derived_from or [])],
+        ai_note=site.ai_note,
         created_at=site.created_at,
         updated_at=site.updated_at,
     )
@@ -224,7 +227,15 @@ def _commit(db: Session, site: Site) -> Site:
 # --- commands ---------------------------------------------------------------------------
 
 
-def create_site(db: Session, owner: User, data: SiteCreate) -> Site:
+def create_site(
+    db: Session,
+    owner: User,
+    data: SiteCreate,
+    *,
+    origin: str = "user",
+    derived_from: list[uuid.UUID] | None = None,
+    ai_note: str | None = None,
+) -> Site:
     cls = _turbine_class(db, data.model)
     existing = db.scalar(select(func.count()).select_from(Site).where(Site.owner_id == owner.id))
     site = Site(
@@ -238,6 +249,9 @@ def create_site(db: Session, owner: User, data: SiteCreate) -> Site:
         layout_aligned=False,
         color=SITE_COLORS[(existing or 0) % len(SITE_COLORS)],
         layout_info={},
+        origin=origin,
+        derived_from=[str(x) for x in derived_from] if derived_from else None,
+        ai_note=ai_note,
     )
     db.add(site)
     _regenerate(db, site, cls, keep_manual=False)
@@ -366,6 +380,7 @@ def seed_bd_sites(db: Session, owner: User) -> list[tuple[Site, bool]]:
                 model=BD_SEED_MODEL,
                 layout_dir=round(ref.dominant_dir_deg) % 360,
             ),
+            origin="seed",
         )
         existing_by_name[name] = site
         results.append((site, True))

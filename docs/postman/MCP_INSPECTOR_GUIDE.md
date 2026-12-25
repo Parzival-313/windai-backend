@@ -15,7 +15,7 @@ into the Inspector or your terminal, never into a file you commit.
 | URL (Render) | `https://<RENDER_SERVICE>.onrender.com/mcp` (placeholder; fill in at S9) |
 | Transport | Streamable HTTP, **stateless** (no `Mcp-Session-Id`), answers are plain JSON |
 | Auth | Header `Authorization: Bearer <ACCESS_TOKEN>` (the REST API's access token, valid 30 minutes) |
-| Tools | `list_sites`, `list_turbine_classes`, `create_site`, `get_site_resource` (S7; `estimate_yield` follows once Pallab's yield + ML services are merged) |
+| Tools | `list_sites`, `list_turbine_classes`, `create_site`, `get_site_resource` and ten more, 14 in all (sections 9 and `../api/site-design.md`) |
 | Protocol versions | `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25` (initialize handshake) and `2026-07-28` (sessionless) |
 
 ## Which Inspector this guide is for
@@ -245,6 +245,8 @@ default "Legacy" era (initialize `2025-11-25` â†’ `notifications/initialized` â†
 docker compose run --rm api pytest
 ```
 
+> **Today the server lists 14 tools.** The seven site-design tools came later: see `../api/site-design.md`, section 9.
+
 ## 9. SB1 update (appended): 7 tools, three new
 
 SB1 adds `estimate_yield`, `search_docs` and `rank_sites`. **The server now lists 7 tools.**
@@ -327,3 +329,33 @@ Postman: the matching requests are at the end of **Shadman - tests** (`MCP - Lis
 Tools`, `MCP - Call estimate_yield - ...`, `MCP - Call search_docs - ...`, `MCP - Call
 rank_sites - ...`). The older request `MCP - List Tools` still checks for 4 tools and will now
 report that check as failed; use `MCP - List Tools - 7 Tools` instead.
+
+## 10. Site design update (appended 2026-12-18): 14 tools, seven new
+
+The AI site-design feature adds six tools to `http://localhost:8000/mcp`. **The server now lists
+14 tools**: the 7 above plus `suggest_site_locations`, `check_location` (added 2026-12-24), `suggest_site_changes`,
+`create_best_site`, `create_site_variant`, `merge_sites`, `propose_delete_site`. Earlier sections
+were written for 4 and 7 tools; nothing above was changed.
+
+Rules (the same as the chat assistant, `docs/api/site-design.md`):
+- They never change or delete an existing site. `create_best_site`, `create_site_variant`
+  ("edit" = a new copy with changes) and `merge_sites` make NEW sites marked `origin: assistant`;
+  `create_site` from an MCP client is now marked `assistant` too.
+- `propose_delete_site` only proposes, and only for sites the assistant made (a user or sample
+  site gives `SITE_PROTECTED`). There is deliberately **no** tool to apply a proposal: the user
+  applies it in the AEOLUS app or with `POST /api/v1/site-design/proposals/apply`.
+- `suggest_site_locations`, `check_location` and `suggest_site_changes` are read-only.
+
+Try (Inspector web UI, Tools tab, or CLI as in section 5):
+
+```powershell
+npx $I --cli $U --transport http --header $H --method tools/call --tool-name suggest_site_locations --tool-arg region=bay_of_bengal
+npx $I --cli $U --transport http --header $H --method tools/call --tool-name create_best_site --tool-arg region=bay_of_bengal
+npx $I --cli $U --transport http --header $H --method tools/call --tool-name propose_delete_site --tool-arg site_name=Teknaf
+```
+
+Expected: a ranked list with Hatiya Island first; a new site (`origin: assistant`) with its
+physics and ML yield; and a tool error `SITE_PROTECTED` for Teknaf (a sample site).
+
+Postman: the request `MCP - List Tools - 7 Tools` (end of **Shadman - tests**) is now named
+`MCP - List Tools - 14 Tools` and checks all 13 names; section 9 refers to it by its old name.

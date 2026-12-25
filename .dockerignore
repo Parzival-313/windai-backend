@@ -14,3 +14,6 @@ postman
 docs
 frontend
 *.pdf
+ml
+tests
+scripts/smoke_test.sh

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routers import advisor as advisor_router
 from app.main import create_app
-from app.schemas.advisor import ASSUMPTION_LABEL, AdvisorOut
+from app.schemas.advisor import ASSUMPTION_LABEL, AdvisorOut, FinancialAssumptionsOverride
 from app.schemas.resource import DEMO_DISCLAIMER
 from app.services import (
     advisor_service,
@@ -348,9 +348,7 @@ def test_advisor_partial_failure_unknown_site_and_service_error(
     assert r1.status_code == 200, r1.text
     b1 = r1.json()
     assert [s["site_id"] for s in b1["sites"]] == [str(cox.id)]
-    assert any(
-        a["name"] == "technical.get_site" and a["status"] == "failed" for a in b1["actions"]
-    )
+    assert any(a["name"] == "technical.get_site" and a["status"] == "failed" for a in b1["actions"])
 
     # Case 2: ML service fails on Sirajganj while Cox's Bazar succeeds -> no half-populated site.
     real_ml = ml_service.compute_site_yield_ml
@@ -372,9 +370,7 @@ def test_advisor_partial_failure_unknown_site_and_service_error(
     assert r2.status_code == 200, r2.text
     b2 = r2.json()
     assert [s["site_id"] for s in b2["sites"]] == [str(cox.id)]
-    assert any(
-        a["name"] == "technical.ml_yield" and a["status"] == "failed" for a in b2["actions"]
-    )
+    assert any(a["name"] == "technical.ml_yield" and a["status"] == "failed" for a in b2["actions"])
 
 
 def test_advisor_groq_model_fallback_and_errors(client, auth_headers, bd_sites, fake_groq):
@@ -415,9 +411,7 @@ def test_advisor_groq_model_fallback_and_errors(client, auth_headers, bd_sites, 
     assert r_all.json()["error"]["code"] == "CHAT_UNAVAILABLE"
 
 
-def test_advisor_memory_logging_startup_and_first_call_only(
-    db, admin_user, fake_groq, capsys
-):
+def test_advisor_memory_logging_startup_and_first_call_only(db, admin_user, fake_groq, capsys):
     advisor_service.reset_first_call_memory_log()
     cox = site_service.seed_bd_sites(db, admin_user)[2][0]
     fake_groq()
@@ -473,9 +467,7 @@ def test_advisor_openapi_registered_and_chat_unchanged(app):
     assert AdvisorOut.model_fields["disclaimer"].default == DEMO_DISCLAIMER
 
 
-def test_advisor_financial_overrides_and_both_scenarios(
-    client, auth_headers, bd_sites, fake_groq
-):
+def test_advisor_financial_overrides_and_both_scenarios(client, auth_headers, bd_sites, fake_groq):
     completions = fake_groq()
     cox = bd_sites["Cox's Bazar"]
     overrides = {
@@ -514,7 +506,7 @@ def test_advisor_financial_overrides_and_both_scenarios(
     )
     assert fin["physics"] == expected.physics.model_dump(mode="json")
     assert fin["ml"] == expected.ml.model_dump(mode="json")
-    assert "irr" not in json.dumps(fin).lower()
+    assert "irr" in fin["physics"] and "irr" in fin["ml"]
     assert "dscr" not in json.dumps(fin).lower()
 
 
@@ -583,9 +575,7 @@ def test_advisor_financial_partial_failure_records_failed_action(
     assert [a["status"] for a in fin_actions] == ["completed", "failed"]
 
 
-def test_advisor_financial_zero_turbines_gives_null_lcoe(
-    client, auth_headers, fake_groq
-):
+def test_advisor_financial_zero_turbines_gives_null_lcoe(client, auth_headers, fake_groq):
     fake_groq()
     create_resp = client.post(
         "/api/v1/sites",
@@ -618,3 +608,99 @@ def test_advisor_financial_zero_turbines_gives_null_lcoe(
     assert fin["physics"]["lcoe_note"]
     assert fin["ml"]["lcoe_bdt_per_mwh"] is None
     assert fin["ml"]["lcoe_note"]
+
+
+# ------------------------------------------------------------------ deep analysis (opt-in)
+
+OK_FIN = "Break-even tariff is the key sensitivity (demo screening data, not bankable)."
+OK_CMP = "Nearest peers are close in wind speed (demo screening data, not bankable)."
+OK_ANS = "Summary (demo screening data, not bankable)."
+
+
+def _deep_body(site):
+    return {
+        "question": "Financial and peer comparison",
+        "site_ids": [str(site.id)],
+        "deep_analysis": True,
+    }
+
+
+def test_deep_analysis_off_by_default_has_no_insights(client, auth_headers, bd_sites, fake_groq):
+    completions = fake_groq()
+    cox = bd_sites["Cox's Bazar"]
+    r = client.post(URL, json={"question": "x", "site_ids": [str(cox.id)]}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["financial_insight"] is None
+    assert r.json()["comparison_insight"] is None
+    assert len(completions.calls) == 1
+
+
+def test_deep_analysis_adds_two_grounded_llm_calls(client, auth_headers, bd_sites, fake_groq):
+    completions = fake_groq(replies=[OK_FIN, OK_CMP, OK_ANS])
+    r = client.post(URL, json=_deep_body(bd_sites["Cox's Bazar"]), headers=auth_headers)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(completions.calls) == 3
+    fin, cmp_ = body["financial_insight"], body["comparison_insight"]
+    assert fin["status"] == "ok" and fin["text"] == OK_FIN
+    assert cmp_["status"] == "ok" and cmp_["text"] == OK_CMP
+    # the model was shown exactly the facts that are returned
+    shown = json.loads(completions.calls[0]["messages"][1]["content"])["FACTS"]
+    assert shown == fin["facts"]
+    cases = {c["case"]: c for c in fin["facts"][0]["cases"]}
+    assert cases["tariff -20%"]["physics_npv_bdt"] < cases["base"]["physics_npv_bdt"]
+    assert cases["capex +20%"]["physics_npv_bdt"] < cases["base"]["physics_npv_bdt"]
+    assert (
+        cases["combined downside (capex +20%, tariff -20%)"]["physics_npv_bdt"]
+        < cases["base"]["physics_npv_bdt"]
+    )
+    # peers: BD and international groups, every peer from the reference data
+    peers = cmp_["facts"][0]
+    assert peers["bangladesh"]["count"] == 10
+    assert peers["international_us_eia923"]["count"] == 30
+    assert len(peers["international_us_eia923"]["nearest_by_wind_speed"]) == 3
+    names = [a["name"] for a in body["actions"]]
+    assert "financial.llm_commentary" in names and "comparison.llm_commentary" in names
+
+
+def test_break_even_tariff_gives_zero_npv(client, auth_headers, bd_sites, fake_groq):
+    from app.services import financial_service
+
+    fake_groq(replies=[OK_FIN, OK_CMP, OK_ANS])
+    r = client.post(URL, json=_deep_body(bd_sites["Cox's Bazar"]), headers=auth_headers)
+    fin = r.json()["financial_insight"]["facts"][0]
+    site = r.json()["sites"][0]
+    phys = site["technical"]["physics"]
+    be = fin["physics_breakeven_tariff_bdt_per_mwh"]
+    check = financial_service.evaluate_site_financials(
+        physics_aep_mwh=phys["aep_mwh"],
+        ml_aep_mwh=site["technical"]["ml"]["aep_mwh"],
+        n_turbines=phys["n_turbines"],
+        rated_power_kw=phys["rated_power_kw"],
+        overrides=FinancialAssumptionsOverride(tariff_bdt_per_mwh=be),
+    )
+    assert abs(check.physics.npv_bdt) < 0.001 * abs(fin["cases"][0]["physics_npv_bdt"]) + 1e6
+
+
+def test_deep_analysis_rejects_invented_number_explicitly(
+    client, auth_headers, bd_sites, fake_groq
+):
+    bad = "Tariffs in the region are 98765 BDT per MWh now (demo screening data, not bankable)."
+    fake_groq(replies=[bad, bad, OK_CMP, OK_ANS])  # first answer + the corrective retry
+    r = client.post(URL, json=_deep_body(bd_sites["Cox's Bazar"]), headers=auth_headers)
+    assert r.status_code == 200, r.text
+    fin = r.json()["financial_insight"]
+    assert fin["status"] == "failed" and fin["text"] is None
+    assert fin["error_code"] == "AGENT_OUTPUT_INVALID"
+    assert "98765" in fin["error_message"]
+    assert r.json()["comparison_insight"]["status"] == "ok"  # one failure does not hide the other
+    assert r.json()["answer"] == OK_ANS
+
+
+def test_deep_analysis_rejects_missing_disclaimer(client, auth_headers, bd_sites, fake_groq):
+    nope = "Looks great, go build it."
+    fake_groq(replies=[OK_FIN, nope, nope, OK_ANS])  # first answer + the corrective retry
+    r = client.post(URL, json=_deep_body(bd_sites["Cox's Bazar"]), headers=auth_headers)
+    cmp_ = r.json()["comparison_insight"]
+    assert cmp_["status"] == "failed" and cmp_["error_code"] == "AGENT_OUTPUT_INVALID"
+    assert "disclaimer" in cmp_["error_message"]

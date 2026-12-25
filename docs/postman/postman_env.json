@@ -108,6 +108,30 @@
       "value": "",
       "type": "default",
       "enabled": true
+    },
+    {
+      "key": "designSiteId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "proposalId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "mergeSiteA",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "mergeSiteB",
+      "value": "",
+      "type": "default",
+      "enabled": true
     }
   ]
 }

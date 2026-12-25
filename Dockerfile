@@ -16,8 +16,13 @@ WORKDIR /app
 
 # Install dependencies first (cached layer; only rebuilt when pyproject/uv.lock change).
 COPY pyproject.toml uv.lock ./
+# Build with `--build-arg INSTALL_AGENTS=1` to include PydanticAI / OpenAI Agents SDK / smolagents.
+# Without it the /agents, /chat/handoff and /anomaly-lab/explain routes answer 503 AGENTS_UNAVAILABLE
+# (they add memory; check the 512 MB limit on Render before enabling).
+ARG INSTALL_AGENTS=0
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-install-project
+    if [ "$INSTALL_AGENTS" = "1" ]; then uv sync --frozen --no-install-project --extra agents; \
+    else uv sync --frozen --no-install-project; fi
 
 # Application code
 COPY . .

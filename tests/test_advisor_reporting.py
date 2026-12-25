@@ -107,7 +107,7 @@ def test_advisor_report_sections_match_exact_numbers_and_omit_forecast(
     assert "forecast" not in sections
 
     serialized_report = json.dumps(report).lower()
-    for forbidden in ("p50", "p75", "p90", "irr", "dscr"):
+    for forbidden in ("p50", "p75", "p90", "dscr"):
         assert forbidden not in serialized_report
 
     # Exact match: site_overview
@@ -233,9 +233,7 @@ def test_advisor_report_omits_missing_and_failed_sections_without_placeholders(
     assert partial_failed[0]["name"] == "financial.evaluate_site"
 
 
-def test_advisor_report_zero_turbines_and_direct_forecast_omission(
-    client, auth_headers, fake_groq
-):
+def test_advisor_report_zero_turbines_and_direct_forecast_omission(client, auth_headers, fake_groq):
     fake_groq()
     created = client.post(
         "/api/v1/sites",
@@ -275,10 +273,7 @@ def test_advisor_report_bilingual_narrative_and_max_two_llm_calls(
     client, auth_headers, bd_sites, fake_groq
 ):
     cox = bd_sites["Cox's Bazar"]
-    bn_narrative = (
-        "কক্সবাজার সাইটের রক্ষণশীল পদার্থবিজ্ঞান ও এমএল ফলাফল। "
-        "এটি ডেমো স্ক্রিনিং ডেটা, ব্যাংকেবল নয়।"
-    )
+    bn_narrative = "কক্সবাজার সাইটের রক্ষণশীল পদার্থবিজ্ঞান ও এমএল ফলাফল। এটি ডেমো স্ক্রিনিং ডেটা, ব্যাংকেবল নয়।"
 
     # 1) Explicit Bangla language with supplied site_ids (1 LLM call).
     completions_bn = fake_groq(replies=[bn_narrative])

@@ -83,9 +83,7 @@ def get_process_memory_mb() -> dict[str, float | None]:
     return {"rss_mb": rss_mb, "peak_rss_mb": peak_rss_mb}
 
 
-def log_process_memory(
-    phase: str, *, log: logging.Logger | None = None
-) -> dict[str, float | None]:
+def log_process_memory(phase: str, *, log: logging.Logger | None = None) -> dict[str, float | None]:
     """Log process RSS in MiB for the given lifecycle phase."""
     mem = get_process_memory_mb()
     (log or logger).info(

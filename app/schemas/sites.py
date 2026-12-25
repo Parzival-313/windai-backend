@@ -159,5 +159,15 @@ class SiteOut(CamelModel):
     layout_info: LayoutInfoOut
     turbines: list[TurbineOut]
     warnings: list[WarningOut]
+    origin: str = Field(
+        "user",
+        description='Who made the site: "user", "seed" (CLI demo sites) or "assistant" (AI).',
+        examples=["user"],
+    )
+    derived_from: list[uuid.UUID] = Field(
+        default_factory=list,
+        description="Sites an assistant site was derived from (variant: one, merge: several).",
+    )
+    ai_note: str | None = Field(None, description="Why the assistant made this site.")
     created_at: datetime
     updated_at: datetime

@@ -24,6 +24,7 @@ On success it stores the user id in the ASGI scope's `state`; a tool reads it ba
 A ContextVar would not work: in stateless mode the SDK may run the tool in its own task group.
 """
 
+import re
 import uuid
 from typing import Annotated, Any
 
@@ -51,11 +52,13 @@ from app.schemas.sites import SiteCreate
 from app.schemas.turbines import TurbineClassOut
 from app.services import (
     auth_service,
+    design_tools,
     ml_service,
     rag_service,
     ranking_service,
     resource_service,
     site_service,
+    study_grid,
     turbine_service,
     yield_service,
 )
@@ -72,7 +75,7 @@ mcp = MCPServer(
         "AEOLUS is a screening-level wind resource and energy assessment tool for Bangladesh. "
         "Use these tools to read the user's saved wind-farm sites, the available turbine "
         "classes and a site's wind resource, to estimate a site's energy yield (physics and "
-        "ML-corrected values together), to rank the 10 Bangladesh reference sites, to search "
+        "AI-corrected values together), to rank the 10 Bangladesh reference sites, to search "
         "the AEOLUS methodology documentation, and to create new sites. Results are demo "
         "screening data, not bankable. When a tool returns status 'not_available', tell the "
         "user the reason instead of inventing values."
@@ -329,7 +332,9 @@ def create_site(
         if user is None:
             return _not_available("No authenticated AEOLUS user for this request.")
         try:
-            site = site_service.create_site(db, user, data)
+            site = site_service.create_site(
+                db, user, data, origin="assistant", ai_note="Created by an MCP client."
+            )
         except FieldValidationError as exc:
             raise _invalid(exc.details["fields"]) from exc
         except AppError as exc:
@@ -368,7 +373,10 @@ SiteNameArg = Annotated[
 
 
 def _norm_name(value: str) -> str:
-    return " ".join(value.replace("’", "'").casefold().split())
+    """Name key that ignores case, punctuation and a possessive 's: "Cox Bazar", "cox's bazar"
+    and "Cox’s Bazar" all match (models rarely reproduce the apostrophe)."""
+    words = re.sub(r"[^\w]+", " ", value.casefold()).split()
+    return " ".join(w for w in words if w != "s")
 
 
 def _resolve_site_id(db: Session, user: User, site_id: str, site_name: str) -> uuid.UUID:
@@ -418,7 +426,8 @@ def _resolve_site_id(db: Session, user: User, site_id: str, site_name: str) -> u
         "Get the screening-level wind resource for one of the user's saved sites: Weibull scale "
         "weibull_a (m/s) and shape weibull_k, mean wind speed mean_ws_ms (m/s), dominant wind "
         "direction dominant_dir_deg, quarterly mean wind speeds, monthly_std_ms, air_density "
-        "(kg/m3) and matched_reference (the nearest reference site it comes from, with "
+        "(kg/m3) and matched_reference (the study-area grid cell or the nearest reference site "
+        "it comes from, with "
         "distance_m). Use this when the user asks about the wind, wind speed, Weibull "
         "parameters, wind direction or resource of a site. Identify the site by site_id (from "
         "list_sites) or by site_name, e.g. \"Cox's Bazar\" or the code 'cox_bazar'; if unsure "
@@ -458,11 +467,11 @@ def get_site_resource(
     annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
     description=(
         "Estimate the annual energy yield (AEP, MWh/year) and capacity factor (CF) of one of "
-        "the user's saved sites. Returns the PHYSICS result and the ML-CORRECTED result "
+        "the user's saved sites. Returns the PHYSICS result and the AI-CORRECTED result "
         "together: physics {physics_aep_mwh, physics_cf} (power curve + Weibull) and ml "
         "{physics_cf, factor, corrected_aep_mwh, corrected_cf, range_cf {low, high}, "
         "extrapolating, model, caveat}. Always report both, never only one. If extrapolating "
-        "is true the site's mean wind speed is outside the range the ML model was trained on, "
+        "is true the site's mean wind speed is outside the range the AI model was trained on, "
         "so say the corrected value is an extrapolation and less reliable. Use this when the "
         "user asks about yield, energy, AEP, capacity factor or production of a site. Identify "
         'the site by site_id (from list_sites) or by site_name, e.g. "Cox\'s Bazar" or the '
@@ -519,7 +528,7 @@ DocsLimit = Annotated[
     annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
     description=(
         "Semantic search over the AEOLUS methodology, data and caveat documentation (physics "
-        "yield method, ML correction, data notes, limits). Use this when the user asks how "
+        "yield method, AI correction, data notes, limits). Use this when the user asks how "
         "AEOLUS computes something, what a caveat or term means, or why a value is what it is. "
         "Quote only what the returned chunks say; do not invent documentation. Arguments: "
         "query (1-500 characters) and optional limit (1-20, default 4). Read-only. Returns "
@@ -583,9 +592,9 @@ TurbineClassArg = Annotated[
     description=(
         "Rank the 10 Bangladesh reference sites (the seeded demo locations, not the user's own "
         "saved sites) under one turbine class, best first. Each site shows physics values "
-        "(physics_cf, physics_aep_mwh) AND ML-corrected values (corrected_cf, "
+        "(physics_cf, physics_aep_mwh) AND AI-corrected values (corrected_cf, "
         "corrected_aep_mwh, range_cf) together, plus mean_ws_ms and an extrapolating flag; "
-        "always report both and say when a site is extrapolating (outside the ML model's "
+        "always report both and say when a site is extrapolating (outside the AI model's "
         "training range, so its corrected value is less reliable). Use this when the user asks "
         "which site is best, windiest, highest or lowest, or for a ranking. Arguments: sort_by "
         "(one of physics_cf, corrected_cf, mean_ws_ms, physics_aep_mwh, corrected_aep_mwh; "
@@ -611,6 +620,326 @@ def rank_sites(
         except AppError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
     return {"status": "ok", **out.model_dump(mode="json")}
+
+
+# --- site design (AI site-design feature, part 3) -----------------------------------------
+#
+# Same rules as the chat assistant (app/services/design_tools.py): these tools never change
+# or delete an existing site. create_best_site / create_site_variant / merge_sites make NEW
+# sites (origin "assistant"); propose_delete_site only proposes, for assistant sites, and
+# there is deliberately no MCP tool to apply a proposal: only the user applies it.
+
+RegionArg = Annotated[
+    str,
+    Field(
+        max_length=32,
+        description=(
+            "Region code: bay_of_bengal (default), chittagong_coast, southern_tip or bangladesh."
+        ),
+    ),
+]
+NearArg = Annotated[
+    str,
+    Field(
+        max_length=60,
+        description="Search around this place instead of the region: one of the user's sites or "
+        f"{', '.join(study_grid.PLACES)}.",
+    ),
+]
+WithinArg = Annotated[float, Field(ge=0, le=400, description="Radius (km) around near; 0 = 60.")]
+PriorityArg = Annotated[
+    str,
+    Field(
+        max_length=20,
+        description=f"What matters besides energy: {', '.join(study_grid.TOLERANCE)}.",
+    ),
+]
+MaxDepthArg = Annotated[
+    float,
+    Field(ge=0, le=1000, description="Deepest sea (m); 0 = 50, fixed foundations. More: floating."),
+]
+MetricArg = Annotated[
+    str,
+    Field(
+        max_length=32,
+        description=(
+            "What 'best' means: physics_cf (conservative), corrected_cf (AI upper range), "
+            "mean_ws_ms or physics_aep_mwh. '' = physics_cf, or physics_aep_mwh when only a "
+            "budget is given."
+        ),
+    ),
+]
+OptModel = Annotated[
+    str, Field(max_length=32, description="Turbine class id (e.g. g62); '' = choose / keep.")
+]
+OptCount = Annotated[int, Field(ge=0, le=80, description="Number of turbines; 0 = default / keep.")]
+OptTargetMw = Annotated[
+    float,
+    Field(ge=0, description="Installed capacity wanted in MW (sets the count); 0 = none."),
+]
+OptBudget = Annotated[float, Field(ge=0, description="Most the build may cost, in BDT; 0 = none.")]
+OptCapex = Annotated[
+    float,
+    Field(
+        ge=0,
+        le=2_000_000_000,
+        description="Build cost per MW in BDT; 0 = the illustrative default assumption.",
+    ),
+]
+OptName = Annotated[str, Field(max_length=48, description="Name for the new site; '' = automatic.")]
+OptNote = Annotated[str, Field(max_length=300, description="One sentence: why this site was made.")]
+
+
+def _design_call(ctx: Context, name: str, args: dict[str, Any], site=("", "")) -> dict[str, Any]:
+    """Run one design tool for the caller; tool errors become ToolError, app frames dropped."""
+    with get_sessionmaker()() as db:
+        user = _current_user(ctx, db)
+        if user is None:
+            return _not_available("No authenticated AEOLUS user for this request.")
+        if any(site):
+            args = {**args, "site": str(_resolve_site_id(db, user, *site))}
+        result = design_tools.execute(db, user, name, args)
+    if "error" in result:
+        raise ToolError(f"{result['error']}: {result['message']}")
+    view, action = design_tools.split_action(result)
+    view.pop("status", None)  # MCP results use status "ok" / "not_available"
+    if action and action.get("type") == "delete_proposal":
+        view["proposed_only"] = True
+        view["proposal_id"] = action["proposalId"]
+        view["expires_at"] = action["expiresAt"]
+        view["how_to_apply"] = (
+            "Only the user can apply it: the AEOLUS app, or POST "
+            '/api/v1/site-design/proposals/apply with {"proposalId": ...}.'
+        )
+    return {"status": "ok", **view}
+
+
+def _drop_empty(**kwargs: Any) -> dict[str, Any]:
+    return {k: v for k, v in kwargs.items() if v not in ("", 0, None)}
+
+
+_DESIGN_NOTE = (
+    "The search covers every ~5 km sea cell of Bangladesh's waters (ERA5 wind, GEBCO depth, "
+    "past cyclones, sea borders); data_note says what is not checked. Pass on the disclaimer "
+    "(demo screening data, not bankable)."
+)
+
+
+@mcp.tool(
+    title="Suggest locations for a new site",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    description=(
+        "Search the sea for the best places for a NEW wind site, each with its depth, distance "
+        "to the coast, past cyclones, best turbine class, suggested turbine count and layout "
+        "direction, physics and "
+        "AI yield, and whether one of the user's sites is already nearby. Saves nothing. "
+        + _DESIGN_NOTE
+    ),
+)
+def suggest_site_locations(
+    ctx: Context,
+    region: RegionArg = "bay_of_bengal",
+    near: NearArg = "",
+    within_km: WithinArg = 0,
+    priority: PriorityArg = "balanced",
+    max_depth_m: MaxDepthArg = 0,
+    metric: MetricArg = "",
+    turbine_class_id: OptModel = "",
+    count: OptCount = 0,
+    target_mw: OptTargetMw = 0,
+    budget_bdt: OptBudget = 0,
+    capex_bdt_per_mw: OptCapex = 0,
+) -> dict[str, Any]:
+    return _design_call(
+        ctx,
+        "suggest_site_locations",
+        _drop_empty(
+            region=region,
+            near=near,
+            within_km=within_km,
+            priority=priority,
+            max_depth_m=max_depth_m,
+            metric=metric,
+            turbine_class_id=turbine_class_id,
+            count=count,
+            target_mw=target_mw,
+            budget_bdt=budget_bdt,
+            capex_bdt_per_mw=capex_bdt_per_mw,
+        ),
+    )
+
+
+@mcp.tool(
+    title="Check a location",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    description=(
+        "Check one place for a wind site: sea depth, distance to the coast, cautions (borders, "
+        "protected forest, too deep), yield and how it compares with the rest of the sea. Give "
+        "near (a coastal place or saved site) OR lat and lon. Saves nothing. " + _DESIGN_NOTE
+    ),
+)
+def check_location(
+    ctx: Context,
+    near: NearArg = "",
+    lat: Annotated[float, Field(ge=-90, le=90)] = 0,
+    lon: Annotated[float, Field(ge=-180, le=180)] = 0,
+) -> dict[str, Any]:
+    args = {"near": near} if near else {"lat": lat, "lon": lon}
+    return _design_call(ctx, "check_location", args)
+
+
+@mcp.tool(
+    title="Suggest changes for a site",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    description=(
+        "Suggest changes for one of the user's sites: other turbine classes at the same place "
+        "and better sea locations nearby, each with the change in annual energy. Changes "
+        "nothing; to act on a suggestion use create_site_variant (a new site). Give site_id OR "
+        "site_name."
+    ),
+)
+def suggest_site_changes(
+    ctx: Context, site_id: SiteIdArg = "", site_name: SiteNameArg = ""
+) -> dict[str, Any]:
+    return _design_call(ctx, "suggest_site_changes", {}, site=(site_id, site_name))
+
+
+@mcp.tool(
+    title="Create the best site in a region",
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+    ),
+    description=(
+        "CHANGES DATA: creates a NEW site (marked as made by the assistant) at the best "
+        "place found in the sea area, e.g. 'create the best site in the Bay of Bengal' or, with "
+        "target_mw or budget_bdt, for a capacity or a budget. Picks "
+        "the turbine class, layout direction and radius unless given. Call once per request. "
+        "Returns the new site's summary, its physics and AI yield, and warnings. " + _DESIGN_NOTE
+    ),
+)
+def create_best_site(
+    ctx: Context,
+    region: RegionArg = "bay_of_bengal",
+    near: NearArg = "",
+    within_km: WithinArg = 0,
+    priority: PriorityArg = "balanced",
+    max_depth_m: MaxDepthArg = 0,
+    metric: MetricArg = "",
+    turbine_class_id: OptModel = "",
+    count: OptCount = 0,
+    target_mw: OptTargetMw = 0,
+    budget_bdt: OptBudget = 0,
+    capex_bdt_per_mw: OptCapex = 0,
+    name: OptName = "",
+) -> dict[str, Any]:
+    return _design_call(
+        ctx,
+        "create_best_site",
+        _drop_empty(
+            region=region,
+            near=near,
+            within_km=within_km,
+            priority=priority,
+            max_depth_m=max_depth_m,
+            metric=metric,
+            turbine_class_id=turbine_class_id,
+            count=count,
+            target_mw=target_mw,
+            budget_bdt=budget_bdt,
+            capex_bdt_per_mw=capex_bdt_per_mw,
+            name=name,
+        ),
+    )
+
+
+@mcp.tool(
+    title="Create a variant of a site",
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+    ),
+    description=(
+        "CHANGES DATA: the safe way to 'edit' a site. Creates a NEW site copied from one of the "
+        "user's sites with the given changes (turbine class, count, centre, radius, layout "
+        "direction); the original is NOT changed. With no changes it is an exact copy. Give "
+        "site_id OR site_name. Returns the new site and its yield next to the original's."
+    ),
+)
+def create_site_variant(
+    ctx: Context,
+    site_id: SiteIdArg = "",
+    site_name: SiteNameArg = "",
+    turbine_class_id: OptModel = "",
+    count: OptCount = 0,
+    lat: Annotated[float, Field(ge=-90, le=90, description="New centre latitude; 0 = keep.")] = 0,
+    lon: Annotated[
+        float, Field(ge=-180, le=180, description="New centre longitude; 0 = keep.")
+    ] = 0,
+    radius_m: Annotated[int, Field(ge=0, le=6000, description="Radius in m; 0 = keep.")] = 0,
+    layout_dir_deg: Annotated[
+        int, Field(ge=-1, le=359, description="Layout direction in degrees; -1 = keep.")
+    ] = -1,
+    name: OptName = "",
+    note: OptNote = "",
+) -> dict[str, Any]:
+    args = _drop_empty(
+        turbine_class_id=turbine_class_id,
+        count=count,
+        lat=lat,
+        lon=lon,
+        radius_m=radius_m,
+        name=name,
+        note=note,
+    )
+    if layout_dir_deg >= 0:
+        args["layout_dir_deg"] = layout_dir_deg
+    return _design_call(ctx, "create_site_variant", args, site=(site_id, site_name))
+
+
+@mcp.tool(
+    title="Merge sites into a new site",
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+    ),
+    description=(
+        "CHANGES DATA: creates a NEW site holding the turbines of 2-5 of the user's sites at "
+        "their exact positions; the original sites are kept. The sites must be close (merged "
+        "radius at most 6 km, at most 80 turbines). If they use different turbine classes, "
+        "give turbine_class_id. site_ids are ids or names from list_sites."
+    ),
+)
+def merge_sites(
+    ctx: Context,
+    site_ids: Annotated[
+        list[str],
+        Field(min_length=2, max_length=5, description="2-5 site ids or names from list_sites."),
+    ],
+    turbine_class_id: OptModel = "",
+    name: OptName = "",
+    note: OptNote = "",
+) -> dict[str, Any]:
+    return _design_call(
+        ctx,
+        "merge_sites",
+        {"sites": site_ids, **_drop_empty(turbine_class_id=turbine_class_id, name=name, note=note)},
+    )
+
+
+@mcp.tool(
+    title="Propose deleting a site",
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False
+    ),
+    description=(
+        "Proposes deleting a site the assistant created; NOTHING is deleted. Only the user can "
+        "apply the proposal (in the AEOLUS app, or POST /api/v1/site-design/proposals/apply). "
+        "The user's own sites and the sample sites cannot be proposed (SITE_PROTECTED). Tell "
+        "the user it is only a proposal. Give site_id OR site_name."
+    ),
+)
+def propose_delete_site(
+    ctx: Context, site_id: SiteIdArg = "", site_name: SiteNameArg = ""
+) -> dict[str, Any]:
+    return _design_call(ctx, "propose_delete_site", {}, site=(site_id, site_name))
 
 
 def build_mcp_asgi_app() -> tuple[Starlette, StreamableHTTPSessionManager]:

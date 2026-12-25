@@ -1,6 +1,6 @@
 {
   "generatedBy": "tests/fixtures/make_turbine_fixture.mjs",
-  "source": "frontend/AeolusAi.html",
+  "source": "tests/fixtures/AeolusAi.reference.html",
   "sourceSha256": "b301888d8f68c2955cb38c32476a1bc5fdb83a0967a64cdf00b2b1687a1c6eff",
   "models": {
     "g36": {

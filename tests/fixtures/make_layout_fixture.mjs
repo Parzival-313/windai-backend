@@ -1,7 +1,7 @@
 // Generates tests/fixtures/layout_js.json from the frontend's own JavaScript.
 //
 // It cuts `Geo` and `generateLayout` (plus `MODELS` for rotor diameters) out of
-// frontend/AeolusAi.html, runs them in Node on a set of sites, and records each input and
+// tests/fixtures/AeolusAi.reference.html, runs them in Node on a set of sites, and records each input and
 // the resulting turbines + layoutInfo. tests/test_layout.py runs app/physics/layout.py on
 // the same inputs and compares (design §6: "Python output must equal the JS output").
 // The SHA-256 of the cut-out source is stored, so a test fails if the frontend's layout
@@ -14,11 +14,11 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
-const html = readFileSync("frontend/AeolusAi.html", "utf8").replace(/\r\n/g, "\n");
+const html = readFileSync("tests/fixtures/AeolusAi.reference.html", "utf8").replace(/\r\n/g, "\n");
 function cut(start, end) {
   const i = html.indexOf(start);
   const j = html.indexOf(end, i);
-  if (i < 0 || j < 0) throw new Error(`block '${start}' not found in frontend/AeolusAi.html`);
+  if (i < 0 || j < 0) throw new Error(`block '${start}' not found in tests/fixtures/AeolusAi.reference.html`);
   return html.slice(i, j);
 }
 const geoSrc = cut("const Geo = {", "const Merc = {");
@@ -89,7 +89,7 @@ cases.push(record("regenerate-drops-manual", dragged(), false));
 
 const fixture = {
   generatedBy: "tests/fixtures/make_layout_fixture.mjs",
-  source: "frontend/AeolusAi.html",
+  source: "tests/fixtures/AeolusAi.reference.html",
   sourceSha256: createHash("sha256").update(geoSrc + layoutSrc, "utf8").digest("hex"),
   note: "layoutInfo.relaxed is always true in the frontend (it compares a new array by reference); the backend reports the intended meaning instead, see tests/test_layout.py",
   cases,

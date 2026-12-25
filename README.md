@@ -7,9 +7,9 @@ and pgvector RAG documentation search.
 Outputs are **screening-level, not bankable**.
 
 - Team manual & full API runbook: [docs/TEAM_MANUAL.md](docs/TEAM_MANUAL.md)
-- Frontend integration checklist (Vercel repo): [docs/FRONTEND_CHANGES.md](docs/FRONTEND_CHANGES.md)
-- Design / source of truth: [docs/AEOLUS_Backend_Design_and_Handoff.md](docs/AEOLUS_Backend_Design_and_Handoff.md)
-- Frontend reference copy: [frontend/AeolusAi.html](frontend/AeolusAi.html)
+- Old frontend checklist (history): [docs/FRONTEND_CHANGES.md](docs/FRONTEND_CHANGES.md)
+- First design (history; the API docs in `docs/api/` describe what runs): [docs/AEOLUS_Backend_Design_and_Handoff.md](docs/AEOLUS_Backend_Design_and_Handoff.md)
+- Frontend: the sibling `frontend/` folder of this package (Aeolus-AI)
 
 ## Stack
 
@@ -125,6 +125,13 @@ tests/         pytest
 docs/          design documents, PROGRESS.md
 docs/api/      one markdown per API domain (endpoints, errors, manual-test steps)
 docs/postman/  Postman collection + environment
-frontend/      AeolusAi.html (reference copy)
 data/          default mount for raw datasets (git-ignored)
 ```
+
+
+## New modules
+
+IRR, the simulated anomaly lab, the Delta lakehouse (`/api/v1/analytics`), the Neo4j graph layer, four
+more MCP servers (`/mcp/graph`, `/mcp/lakehouse`, `/mcp/forecast`, `/mcp/finance`) and an n8n workflow
+are described, with their limits, in [`docs/NEW_MODULES.md`](docs/NEW_MODULES.md). Offline ML notebooks
+and ERA5 scripts are in [`ml/`](ml/README.md). Form answers: [`docs/SUBMISSION_FORM_ANSWERS.md`](docs/SUBMISSION_FORM_ANSWERS.md).

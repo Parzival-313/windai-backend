@@ -13,7 +13,7 @@ MAX_QUESTION_LENGTH = 1000
 MAX_ADVISOR_SITES = 5
 ASSUMPTION_LABEL = "illustrative assumption, not Bangladesh market data"
 ML_FINANCIAL_CAVEAT = (
-    "ML-based financial figures are an upper-range screening scenario built on "
+    "AI-based financial figures are an upper-range screening scenario built on "
     "placeholder assumptions, not a prediction or bankable forecast."
 )
 
@@ -64,6 +64,10 @@ class FinancialScenarioOut(BaseModel):
     lcoe_bdt_per_mwh: float | None
     npv_bdt: float
     lcoe_note: str | None = None
+    # Internal rate of return of the project cash flows (a fraction, 0.12 = 12 %). `None` when
+    # the cash flows have no IRR in the search range; `irr_note` then says why. Never guessed.
+    irr: float | None = None
+    irr_note: str | None = None
     scenario_label: str
 
 
@@ -75,6 +79,27 @@ class AdvisorFinancialOut(BaseModel):
     assumptions: FinancialAssumptions
     assumption_label: str = ASSUMPTION_LABEL
     ml_caveat: str = ML_FINANCIAL_CAVEAT
+    disclaimer: str = DEMO_DISCLAIMER
+
+
+class AdvisorInsightOut(BaseModel):
+    """Optional LLM commentary (deep analysis) over facts computed in code.
+
+    `facts` is exactly what the model was shown, so every number in `text` can be checked.
+    `status == "failed"` carries an `error_code`; there is no substitute text.
+    """
+
+    kind: Literal["financial", "comparison"]
+    status: Literal["ok", "failed"]
+    text: str | None = None
+    model_used: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    facts: list[dict[str, Any]]
+    data_note: str = (
+        "Facts come from the platform's own calculations and reference sites; there is no live "
+        "market data. Costs are illustrative assumptions."
+    )
     disclaimer: str = DEMO_DISCLAIMER
 
 
@@ -98,8 +123,14 @@ class AdvisorIn(BaseModel):
     assumptions: FinancialAssumptionsOverride | None = Field(
         default=None,
         description=(
-            "Optional validated financial assumption overrides "
-            "(illustrative BDT screening inputs)."
+            "Optional validated financial assumption overrides (illustrative BDT screening inputs)."
+        ),
+    )
+    deep_analysis: bool = Field(
+        default=False,
+        description=(
+            "When true, the financial and compare steps each add one LLM commentary over "
+            "sensitivity and benchmark facts computed in code (2 extra LLM calls)."
         ),
     )
 
@@ -203,4 +234,6 @@ class AdvisorOut(BaseModel):
     report: AdvisorReportOut
     actions: list[AdvisorActionOut]
     sources: list[str]
+    financial_insight: AdvisorInsightOut | None = None
+    comparison_insight: AdvisorInsightOut | None = None
     disclaimer: str = DEMO_DISCLAIMER

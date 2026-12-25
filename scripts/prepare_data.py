@@ -114,9 +114,9 @@ def fit_ml_correction(df: pd.DataFrame) -> dict[str, object]:
     x_ws = labelled[["era5_mean_ws_ms"]].to_numpy(dtype=float)
     y_log_factor = np.log(labelled["correction_factor"].to_numpy(dtype=float))
     actual_cf = labelled["actual_cf"].to_numpy(dtype=float)
-    physics_cf = (
-        labelled["physics_aep_mwh"] / (labelled["plant_capacity_mw"] * 8760.0)
-    ).to_numpy(dtype=float)
+    physics_cf = (labelled["physics_aep_mwh"] / (labelled["plant_capacity_mw"] * 8760.0)).to_numpy(
+        dtype=float
+    )
 
     model = LinearRegression().fit(x_ws, y_log_factor)
     intercept = float(model.intercept_)
@@ -166,12 +166,8 @@ def main() -> None:
     ml_correction = fit_ml_correction(df)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    REFERENCE_SITES_PATH.write_text(
-        json.dumps(reference_sites, indent=2) + "\n", encoding="utf-8"
-    )
-    ML_CORRECTION_PATH.write_text(
-        json.dumps(ml_correction, indent=2) + "\n", encoding="utf-8"
-    )
+    REFERENCE_SITES_PATH.write_text(json.dumps(reference_sites, indent=2) + "\n", encoding="utf-8")
+    ML_CORRECTION_PATH.write_text(json.dumps(ml_correction, indent=2) + "\n", encoding="utf-8")
 
     unlabelled = len(reference_sites) - int(ml_correction["trained_on"])
     print(
@@ -179,8 +175,7 @@ def main() -> None:
         f"({ml_correction['trained_on']} labelled, {unlabelled} unlabelled)"
     )
     print(
-        f"OLS: intercept={ml_correction['intercept']}, "
-        f"coefficient={ml_correction['coefficient']}"
+        f"OLS: intercept={ml_correction['intercept']}, coefficient={ml_correction['coefficient']}"
     )
     print(
         f"MAE (CF): physics_mae_cf={ml_correction['physics_mae_cf']}, "
@@ -191,8 +186,7 @@ def main() -> None:
         f"{ml_correction['training_ws_max_ms']}] m/s"
     )
     print(
-        f"Wrote {REFERENCE_SITES_PATH.relative_to(ROOT)} "
-        f"and {ML_CORRECTION_PATH.relative_to(ROOT)}"
+        f"Wrote {REFERENCE_SITES_PATH.relative_to(ROOT)} and {ML_CORRECTION_PATH.relative_to(ROOT)}"
     )
 
 

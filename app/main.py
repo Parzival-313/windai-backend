@@ -14,7 +14,25 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 
 from app import __version__
-from app.api.routers import advisor, auth, chat, docs, health, reference_sites, sites, turbines
+from app.api.routers import (
+    advisor,
+    agents,
+    analytics,
+    anomaly_lab,
+    auth,
+    chat,
+    demand,
+    docs,
+    financials,
+    health,
+    insights,
+    reference_sites,
+    showcase,
+    site_design,
+    sites,
+    turbines,
+    wind_map,
+)
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, request_id_var
@@ -22,7 +40,8 @@ from app.core.memory import log_process_memory
 from app.core.rate_limit import limiter, rate_limit_exceeded_handler
 from app.db.session import get_sessionmaker
 from app.mcp_server import build_mcp_asgi_app
-from app.services import auth_service, ml_service
+from app.mcp_servers import build_extra_mcp_apps
+from app.services import auth_service, ml_service, showcase_live
 
 logger = logging.getLogger("app")
 
@@ -50,6 +69,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             with get_sessionmaker()() as db:
                 auth_service.bootstrap_admin(db, settings)
         await stack.enter_async_context(app.state.mcp_session_manager.run())
+        for manager in app.state.extra_mcp_session_managers:
+            await stack.enter_async_context(manager.run())
         yield
         logger.info("api stopping")
 
@@ -87,6 +108,8 @@ def create_app() -> FastAPI:
             response = await call_next(request)
         finally:
             request_id_var.reset(token)
+        ms = round((time.perf_counter() - start) * 1000, 1)
+        showcase_live.traffic.add(response.status_code, ms)
         response.headers["X-Request-ID"] = rid
         logger.info(
             "request",
@@ -95,7 +118,7 @@ def create_app() -> FastAPI:
                 "method": request.method,
                 "path": request.url.path,
                 "status": response.status_code,
-                "ms": round((time.perf_counter() - start) * 1000, 1),
+                "ms": ms,
             },
         )
         return response
@@ -104,16 +127,32 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(turbines.router, prefix=API_PREFIX)
     app.include_router(sites.router, prefix=API_PREFIX)
+    app.include_router(site_design.router, prefix=API_PREFIX)
+    app.include_router(wind_map.router, prefix=API_PREFIX)
     app.include_router(reference_sites.router, prefix=API_PREFIX)
     app.include_router(docs.router, prefix=API_PREFIX)
     app.include_router(chat.router, prefix=API_PREFIX)
     app.include_router(advisor.router, prefix=API_PREFIX)
+    app.include_router(anomaly_lab.router, prefix=API_PREFIX)
+    app.include_router(analytics.router, prefix=API_PREFIX)
+    app.include_router(financials.router, prefix=API_PREFIX)
+    app.include_router(agents.router, prefix=API_PREFIX)
+    app.include_router(insights.router, prefix=API_PREFIX)
+    app.include_router(demand.router, prefix=API_PREFIX)
+    app.include_router(showcase.router, prefix=API_PREFIX)
+    app.include_router(showcase.admin, prefix=API_PREFIX)
 
     # MCP (Streamable HTTP) at exactly `/mcp`, outside API_PREFIX. The SDK app has one route;
     # it is added to our router rather than mounted so `/mcp` matches without a redirect and
     # unknown paths keep the API's JSON 404 shape. See app/mcp_server.py.
     mcp_app, app.state.mcp_session_manager = build_mcp_asgi_app()
     app.router.routes.extend(mcp_app.routes)
+    # Four more MCP servers, each at its own path (/mcp/graph, /mcp/lakehouse, /mcp/forecast,
+    # /mcp/finance); same Bearer-JWT check. See app/mcp_servers/.
+    app.state.extra_mcp_session_managers = []
+    for _path, extra_app, manager in build_extra_mcp_apps():
+        app.router.routes.extend(extra_app.routes)
+        app.state.extra_mcp_session_managers.append(manager)
 
     return app
 

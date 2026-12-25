@@ -20,3 +20,18 @@ def health(response: Response) -> HealthOut:
     if not healthy:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return HealthOut(status="ok" if healthy else "degraded", db=db, redis=rds, version=__version__)
+
+
+@router.get(
+    "/health/components",
+    summary="Optional components: Neo4j graph and Delta lakehouse (no auth)",
+)
+def health_components() -> dict[str, str]:
+    """Status of the optional components. Never fails: `not_configured` is a normal state.
+
+    Separate from `/health` on purpose, so the deployment health check does not depend on them.
+    """
+    from app.graph import client as graph_client
+    from app.lake import reader as lake_reader
+
+    return {"graph": graph_client.status(), "lake": lake_reader.status()}
