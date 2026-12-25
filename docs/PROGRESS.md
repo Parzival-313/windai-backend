@@ -360,3 +360,9 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - Two new sections under Technical: "The nine-step method" (input, source, process, AI, output, reason, live version and lab version of each step) and "How the AI agents get and use the data". Two new figures in `js/docs/arch.js`: `steps` and `feed`. The short table under Proof stays and links to them.
 - The team's written method was compared with the lab code. The page shows both the goal and today's state: 15 years (lab run: 10), 75 places (46), 886 US farms for the turbine model (1,000 calculated examples), risk levels for storms (not built).
 - **Found in the lab code:** `assess_site.py` writes the wind corrected by the Global Wind Atlas back to the table and `compute_annual_aep` multiplies by the same factor again. Cox's Bazar, 60 MW: 180.6 GWh as written, 95.9 GWh with the factor used once, about 86 GWh in reality. Measured on a copy; the lab folder was not changed. `monthly_aep_breakdown` has the same double factor.
+
+## Lab code: double wind correction repaired — 2026-12-25
+- `assess_site.py` in the lab folder (not in git): `compute_annual_aep` and `monthly_aep_breakdown` no longer multiply by the Global Wind Atlas factor a second time. Old code, result and PDF are in `ignore/saves/2026-12-25-before-double-correction-fix`.
+- Cox's Bazar, 60 MW, same inputs: normal year 180.6 -> 95.9 GWh, bad year 173.9 -> 91.9 GWh, capacity factor 34.4 -> 18.2 %. The real plant makes about 86 GWh. The months add up to the year.
+- The lab's money result changes with it: cost of a unit 78 -> 137 USD per MWh, and no positive yearly return at the assumed price of 70 USD per MWh.
+- Not changed: the AI models. They were trained on the archive wind and do not use this factor. Steps 3, 4 and 9 stay out of the live platform.
