@@ -158,6 +158,17 @@
    "label": "Vision"
   },
   {
+   "id": "thanks",
+   "part": "pitch",
+   "title": "Thank you",
+   "lead": "The right place first, then the wind farm. What would you like to ask?",
+   "body": "<p>To look something up: <a href=\"#faq\">questions people ask</a>, <a href=\"#claims-check\">how sure we are of each number</a>, <a href=\"#limits\">what we do not know yet</a>.</p>",
+   "visual": "pitch-thanks",
+   "diagram": "",
+   "hidden": false,
+   "label": "Thank You"
+  },
+  {
    "id": "proof-map",
    "part": "proof",
    "title": "Answers to the marking points",
@@ -557,8 +568,8 @@
    "id": "architecture",
    "part": "technical",
    "title": "System architecture",
-   "lead": "Choose a figure with the buttons. Press a box to see what it does, where the code is, and which matrix points it answers.",
-   "body": "<p>Boxes with a dashed line are not part of the running app: brown ones are finished but switched off, green ones ran once on our computers.</p>",
+   "lead": "Choose a picture with the buttons. Press a box to see what it does. Full screen shows it large and goes step by step.",
+   "body": "<p>Boxes with a dashed line are not part of the live app. Some are finished but not switched on yet, others ran once on our own computers. The switch above the picture shows the name of each tool. The code and the matrix points of a box open when you press it.</p>",
    "visual": "arch",
    "diagram": "",
    "hidden": false,

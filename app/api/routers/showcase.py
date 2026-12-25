@@ -17,7 +17,9 @@ from app.schemas.showcase import (
     AccessIn,
     AccessOut,
     AdminOut,
+    AdminStateOut,
     DraftIn,
+    LiveVersionOut,
     PhotoOut,
     PublishIn,
     ShowcaseOut,
@@ -69,6 +71,22 @@ def page(request: Request, response: Response, db: DbSession) -> ShowcaseOut:
 
 
 @router.get(
+    "/version",
+    response_model=LiveVersionOut,
+    summary="Which version is public, so an open page can follow it (no auth)",
+    responses=_403,
+)
+@limiter.limit("600/minute")
+def live_version(request: Request, response: Response, db: DbSession) -> LiveVersionOut:
+    row = showcase_service.require_open(db)
+    now = showcase_service.published(db, row)
+    response.headers["Cache-Control"] = "no-store"
+    return LiveVersionOut(
+        version=row.published_number, published_at=now.created_at if now else None
+    )
+
+
+@router.get(
     "/live", summary="Only the live numbers, to refresh an open page (no auth)", responses=_403
 )
 @limiter.limit("240/minute")
@@ -111,6 +129,7 @@ def _admin_out(db: Session, request: Request, row: ShowcaseSettings) -> AdminOut
         draft=row.draft,
         revision=row.revision,
         published_version=row.published_number,
+        published_at=published.created_at if published else None,
         unpublished_changes=published is None or published.doc != row.draft,
         versions=[_version(v) for v in versions],
         photos=showcase_service.photos_of(db, row.draft),
@@ -122,6 +141,24 @@ def _admin_out(db: Session, request: Request, row: ShowcaseSettings) -> AdminOut
 @admin.get("", response_model=AdminOut, summary="Draft, access and versions", responses=_admin)
 def admin_state(request: Request, user: AdminUser, db: DbSession) -> AdminOut:
     return _admin_out(db, request, showcase_service.settings_row(db))
+
+
+@admin.get(
+    "/state",
+    response_model=AdminStateOut,
+    summary="Has the draft, the public version or the access changed?",
+    responses=_admin,
+)
+def admin_look(user: AdminUser, db: DbSession) -> AdminStateOut:
+    row = showcase_service.settings_row(db)
+    now = showcase_service.published(db, row)
+    return AdminStateOut(
+        revision=row.revision,
+        published_version=row.published_number,
+        published_at=now.created_at if now else None,
+        mode=row.mode,
+        is_open=showcase_service.is_open(row),
+    )
 
 
 @admin.get("/preview", response_model=ShowcaseOut, summary="The draft as a page", responses=_admin)
@@ -151,7 +188,9 @@ def save_draft(body: DraftIn, request: Request, user: AdminUser, db: DbSession) 
     "/publish", response_model=AdminOut, summary="Publish the draft", responses={**_admin, **_409}
 )
 def publish(body: PublishIn, request: Request, user: AdminUser, db: DbSession) -> AdminOut:
-    return _admin_out(db, request, showcase_service.publish(db, body.revision, body.note))
+    return _admin_out(
+        db, request, showcase_service.publish(db, body.revision, body.note, auto=body.auto)
+    )
 
 
 @admin.post(

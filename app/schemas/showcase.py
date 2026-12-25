@@ -75,6 +75,7 @@ class DraftIn(CamelModel):
 class PublishIn(CamelModel):
     revision: int
     note: str = Field(default="", max_length=200)
+    auto: bool = Field(default=False, description="Published by the panel itself after an edit.")
 
 
 class AccessOut(CamelModel):
@@ -101,11 +102,27 @@ class ShowcaseOut(CamelModel):
     preview: bool = False
 
 
+class LiveVersionOut(CamelModel):
+    """Small answer an open page asks for often: is there something new?"""
+
+    version: int | None
+    published_at: datetime | None
+
+
+class AdminStateOut(CamelModel):
+    revision: int
+    published_version: int | None
+    published_at: datetime | None
+    mode: Mode
+    is_open: bool
+
+
 class AdminOut(CamelModel):
     access: AccessOut
     draft: dict[str, Any]
     revision: int
     published_version: int | None
+    published_at: datetime | None
     unpublished_changes: bool
     versions: list[VersionOut]
     photos: dict[str, str]

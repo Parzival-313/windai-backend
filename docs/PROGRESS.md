@@ -372,3 +372,11 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - *Solution* uses the same three columns, so each answer stands where its problem stood. The live search button stays. The slide says that finer wind steps are still in the lab and that prices are a plan.
 - From the team's text we changed: "documented" failure rate -> our estimate (no public source found); "tools do not exist" -> we know of none; AWS Truepower -> UL Solutions, its name today.
 - New rows in *How sure we are of each number*, and the full problem in *Project texts*.
+
+## Admin panel goes live by itself, new architecture figures, thank-you slide — 2026-12-25
+- **Admin, the bug:** after the first automatic save the Team form kept editing an old copy, so later typing was lost while the panel said "Draft saved". Fixed (`merge.js: adopt`).
+- **Admin, new:** a change goes live about 2.5 seconds after the last key (switch *Changes go live by themselves*, on by default). Changes made within 30 minutes stay one version (`publish` with `auto: true`); *Name this version* gives it a name. An unfinished name or email is said openly. Two people at once: both changes are kept (`merge`), before it threw one away.
+- **Open pages follow:** `GET /showcase/version` (public) and `GET /showcase/admin/state`; page, preview and panel look every 15 to 20 seconds, other tabs of the same browser at once. A closed page opens by itself. Never during Present or while a figure is in full screen.
+- **Product demo:** the red text "' ' is not a valid selector" at the first load is gone (`plant.js`).
+- **Architecture figures:** icons, six colours by kind, plain words for each box and step (`arch-look.js`), tool names behind a switch, lines only for the chosen box. **Full screen:** the whole picture, then one step at a time with the arrow keys.
+- **Slide 15, Thank You** (`pitch-thanks`): three facts, the sea, the team.

@@ -29,6 +29,8 @@ DEFAULT_DOC = Path(__file__).resolve().parents[1] / "data" / "showcase_default.j
 PHOTO_SIDE = 400
 PHOTO_MAX_BYTES = 8 * 1024 * 1024
 PHOTO_MAX_PIXELS = 50_000_000
+AUTO_NOTE = "Edited in the admin panel"
+AUTO_MERGE = timedelta(minutes=30)
 _TOKEN = re.compile(r"\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}")
 _PARTS = {
     "pitch": "YC-STYLE PITCH DECK",
@@ -171,9 +173,29 @@ def replace_draft(db: Session, doc: dict[str, Any]) -> ShowcaseSettings:
     return row
 
 
-def publish(db: Session, revision: int, note: str) -> ShowcaseSettings:
+def published(db: Session, row: ShowcaseSettings) -> ShowcaseVersion | None:
+    return db.get(ShowcaseVersion, row.published_number) if row.published_number else None
+
+
+def publish(db: Session, revision: int, note: str, *, auto: bool = False) -> ShowcaseSettings:
+    """Make the draft public. With `auto`, edits made close together stay one version."""
     row = settings_row(db, lock=True)
     _expect(row, revision)
+    live = published(db, row)
+    if live is not None and live.note == AUTO_NOTE:
+        if auto and _now() - live.created_at < AUTO_MERGE:
+            if live.doc != row.draft:
+                live.doc, live.created_at = row.draft, _now()
+                db.commit()
+            return row
+        if not auto and live.doc == row.draft:  # a person names what is already public
+            live.note = note.strip() or "Updated the page"
+            db.commit()
+            return row
+    if auto:
+        if live is not None and live.doc == row.draft:
+            return row
+        note = AUTO_NOTE
     number = (db.scalar(select(func.max(ShowcaseVersion.number))) or 0) + 1
     db.add(ShowcaseVersion(number=number, doc=row.draft, note=note.strip() or "Updated the page"))
     row.published_number = number

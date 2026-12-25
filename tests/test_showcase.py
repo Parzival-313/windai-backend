@@ -108,6 +108,7 @@ def test_bad_window_is_refused_and_changes_nothing(client, auth_headers):
 
 
 ROUTES = [
+    ("get", "/state", None),
     ("get", "", None),
     ("get", "/preview", None),
     ("put", "/access", {"mode": "on"}),
@@ -184,6 +185,43 @@ def test_draft_publish_restore(client, auth_headers):
     assert back["draft"]["sections"][1]["hidden"] is False
     assert client.get(BASE).json()["version"] == 2  # restoring changes only the draft
     assert client.post(f"{ADMIN}/versions/99/restore", headers=auth_headers).status_code == 404
+
+
+def test_changes_go_live_by_themselves_as_one_version(client, auth_headers):
+    _access(client, auth_headers, mode="on")
+
+    def edit(title, **extra):
+        s = _state(client, auth_headers)
+        s["draft"]["sections"][0]["title"] = title
+        saved = client.put(
+            f"{ADMIN}/draft",
+            json={"revision": s["revision"], "doc": s["draft"]},
+            headers=auth_headers,
+        ).json()
+        body = {"revision": saved["revision"], **extra}
+        return client.post(f"{ADMIN}/publish", json=body, headers=auth_headers).json()
+
+    start = client.get(f"{BASE}/version").json()
+    one = edit("First", auto=True)
+    seen = client.get(f"{BASE}/version").json()
+    two = edit("Second", auto=True)
+    assert (one["publishedVersion"], two["publishedVersion"]) == (
+        2,
+        2,
+    )  # close together: one version
+    after = client.get(f"{BASE}/version").json()
+    assert start != seen != after  # an open page notices each of them
+    assert client.get(BASE).json()["doc"]["sections"][0]["title"] == "Second"
+
+    body = {"revision": two["revision"], "note": "Ready for the talk"}
+    named = client.post(f"{ADMIN}/publish", json=body, headers=auth_headers).json()
+    assert named["publishedVersion"] == 2 and named["versions"][0]["note"] == "Ready for the talk"
+    assert edit("Third", auto=True)["publishedVersion"] == 3  # a named version is never overwritten
+
+    state = client.get(f"{ADMIN}/state", headers=auth_headers).json()
+    assert state["publishedVersion"] == 3 and state["isOpen"] is True
+    _access(client, auth_headers, mode="off")
+    assert client.get(f"{BASE}/version").status_code == 403
 
 
 def test_team_needs_a_photo_that_exists_and_a_real_email(client, auth_headers):
@@ -295,6 +333,7 @@ def test_built_in_page_is_complete(client, auth_headers):
         "background", "problem", "barriers", "solution",
         "why-now", "demo", "market", "business-model", "traction",
         "competition", "advantage", "go-to-market", "team", "vision",
+        "thanks",
     }  # fmt: skip
     assert all(page["live"][k] is not None for k in showcase_live.BLOCKS), [
         k for k in showcase_live.BLOCKS if page["live"][k] is None
