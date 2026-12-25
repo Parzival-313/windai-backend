@@ -88,6 +88,13 @@
     "businessPlanCostUsdPerMonth": 29,
     "firstYear": {"capitalUsd": 50000, "accounts": 19, "subscriptionsUsdPerMonth": 2832, "month12Usd": 3628, "breakEvenUsdPerMonth": 6250, "funnel": [["Companies on our list", 100], ["Real talks", 40], ["Demos", 15], ["Paid pilots", 5], ["First customers", 3]]},
     "usd100m": {"managedMw": 15000, "enterprise": {"count": 1000, "usdPerMonth": 1500}, "business": {"count": 3000, "usdPerMonth": 199}, "studies": {"count": 500, "usd": 3500}},
+    "prospects": [
+      ["Wind developers", 35],
+      ["Energy consultants", 25],
+      ["Independent engineers", 15],
+      ["Research partners", 15],
+      ["Investors", 10]
+    ],
     "markets": ["Bangladesh", "India", "Vietnam", "Philippines", "Sri Lanka"]
   },
   "facts": {
@@ -96,7 +103,17 @@
     "recordUrl": "https://ieefa.org/sites/default/files/2026-11/Household%20space%20cooling%20energy%20demand%20in%20Bangladesh.pdf",
     "windTodayMw": 62,
     "windTargetMw": 1370,
-    "windTargetUrl": "https://www.mdpi.com/2071-1050/18/19/9938"
+    "windTargetUrl": "https://www.mdpi.com/2071-1050/18/19/9938",
+    "renewTargets": [[2030, 20], [2040, 30]],
+    "renewTargetUrl": "https://www.tbsnews.net/bangladesh/energy/target-generate-30-electricity-renewables-2040-1456566",
+    "renewGapMw": 5000,
+    "renewGapUrl": "https://www.tbsnews.net/features/panorama/can-bangladesh-meet-its-renewable-energy-target-time-1471786",
+    "bayUsdBillion": 200,
+    "seaFarmUsdBillion": 1.3,
+    "seaFarmMw": 500,
+    "seaFarmUrl": "https://www.tbsnews.net/bangladesh/energy/govt-approves-development-bangladeshs-first-offshore-wind-project-733474",
+    "siteSoftwareUsdMillion": [[2025, 328], [2032, 730]],
+    "siteSoftwareUrl": "https://www.intelmarketresearch.com/wind-resource-assessmentsite-selection-simulation-software-market-21601"
   },
   "tariffs": {
     "source": "BERC order of 3 June 2026",

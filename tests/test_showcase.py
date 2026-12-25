@@ -286,7 +286,7 @@ def test_built_in_page_is_complete(client, auth_headers):
     assert "{{" not in json.dumps(page["doc"]) and "not available" not in json.dumps(page["doc"])
     pitch = [s["id"] for s in page["doc"]["sections"] if s["part"] == "pitch"]
     assert set(pitch) == {
-        "background", "problem", "solution",
+        "background", "problem", "barriers", "solution",
         "why-now", "demo", "market", "business-model", "traction",
         "competition", "advantage", "go-to-market", "team", "vision",
     }  # fmt: skip
@@ -339,7 +339,7 @@ def test_markdown_export(client, auth_headers):
     _access(client, auth_headers, mode="on")
     r = client.get(BASE + "/export.md")
     assert r.status_code == 200
-    assert r.text.startswith("# AEOLUS")
+    assert r.text.startswith("# Aeolus AI")
     assert (
         "```mermaid" in r.text and "| `/api/v1/site-design/try` |" in r.text and "{{" not in r.text
     )

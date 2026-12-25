@@ -232,6 +232,9 @@ def _wind_values(w: dict[str, Any]) -> dict[str, str]:
     money, site = example["assumptions"], example["yield"]
     plant_mw_bdt = plant["costMillionUsd"] * plant["bdtPerUsd"] / plant["capacityMw"]
     tariff = plant["tariffUsdPerKwh"] * plant["bdtPerUsd"]
+    open_gw = area["counts"]["open"] * area["blockMw"] / 1000
+    sea = demand_service.facts()
+    sea_price = sea["seaFarmUsdBillion"] / sea["seaFarmMw"] * 1000  # billion dollars for each GW
     gap = (plant["expectedGwhPerYear"] - check["measured"]["gwhPerYear"]) * tariff  # million BDT
     return {
         "w.gapMillion": f"{round(gap, -1):,.0f}",
@@ -251,6 +254,8 @@ def _wind_values(w: dict[str, Any]) -> dict[str, str]:
         "w.cells": f"{area['cells']:,}",
         "w.open": f"{area['counts']['open']:,}",
         "w.openPct": str(area["openPct"]),
+        "w.openGw": f"{open_gw:.0f}",
+        "w.openBillion": f"{round(open_gw * sea_price, -1):.0f}",
         "w.deep": f"{area['counts']['too deep']:,}",
         "w.tenGwGwh": f"{area['plan'][-1]['gwh']:,}",
         "w.tenGwPct": str(area["tenGwPct"]),
@@ -277,6 +282,7 @@ def _wind_values(w: dict[str, Any]) -> dict[str, str]:
 
 
 BURNT = ("gas", "coal", "liquid")
+RENEW = ("hydro", "solar", "wind")
 
 
 def _grid_values(g: dict[str, Any]) -> dict[str, str]:
@@ -337,6 +343,7 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
         "g.usd100mMw": f"{e['usd100mManagedMw']:,}",
         "g.mixTotalMillion": f"{sum(e['usd100mMix'].values()) / 1e6:,.0f}",
         "g.burntPct": f"{sum(g['picture']['perThousand'][k] for k in BURNT) / 10:.0f}",
+        "g.renewPct": f"{sum(g['picture']['perThousand'][k] for k in RENEW) / 10:.0f}",
         "g.held": str(check["daysHeld"]),
         "g.caught20": str(check["caughtPct"]["oneHour20"]),
         "g.caught30": str(check["caughtPct"]["oneHour30"]),

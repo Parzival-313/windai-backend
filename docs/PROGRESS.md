@@ -325,3 +325,16 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
   The 100 million dollar mix is in `data/demand_assumptions.json` under `business`. All prices are assumptions.
 - **Documents:** the first Proof section answers each marking point by name with links. New: First customers, Checked a second time.
   Left out as jargon: data lake, advisor frameworks, settings, hosting, tool lists. They stay in the repository's own documents.
+
+## Pitch rebuilt around the wind-site business: 14 slides (2026-12-25)
+
+- **User decision:** a new slide "The Problem We Solve" after Problem; the logo and what it solves on Solution; the 2030 target on
+  Why Now; the demand, not our price list, on Market; how we reach customers on Traction; nine steps on Unique Advantage; the order
+  of countries on Go-To-Market. The first menu entry is "YC pitch deck". On the docs page the product is called "Aeolus AI".
+- **Code:** eight figures in `frontend/js/docs/pitch-wind.js`, styles in `css/pitch-wind.css`, logo `Resources/aeolus-ai.svg`. The map
+  is `js/docs/land.js`, land cells of 0.75 degrees made from the GEBCO depth file. Older figures stay registered for older versions.
+- **Data:** sourced facts are in `data/demand_assumptions.json` under `facts`. New tokens: `g.renewPct`, `w.openGw`, `w.openBillion`.
+- **Estimates without a public source:** 200 billion dollars for the bay, and 6 to 7 of 10 sites failing. The section "How sure we are of
+  the big numbers" says so, and explains why the World Bank map shows 0 GW for Bangladesh.
+- **Nine steps:** 1, 2, 5, 6, 7, 8 are live; 3, 4, 9 exist only in the research code. That code gives 197 GWh a year for Cox's Bazar
+  against about 86 in reality, so its results are not used on the platform.

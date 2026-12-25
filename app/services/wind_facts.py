@@ -113,6 +113,7 @@ def study_area() -> dict[str, Any]:
     return {
         "cells": len(names),
         "counts": counts,
+        "blockMw": a["block_mw"],
         "openPct": round(100 * counts["open"] / len(names)),
         "zones": a["zones"],
         "plan": plan,
