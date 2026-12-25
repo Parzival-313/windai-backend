@@ -195,6 +195,8 @@ def test_team_needs_a_photo_that_exists_and_a_real_email(client, auth_headers):
         "id": "m1",
         "name": "Test Person",
         "role": "Tester",
+        "org": "Test University",
+        "work": "Checked the numbers",
         "email": "t@example.com",
         "photoId": up.json()["id"],
     }
@@ -215,6 +217,10 @@ def test_team_needs_a_photo_that_exists_and_a_real_email(client, auth_headers):
     assert save({**doc, "team": [member, member]}, revision).status_code == 422
     kept = client.post(f"{ADMIN}/draft/built-in", headers=auth_headers).json()
     assert kept["draft"]["team"][0]["name"] == "Test Person"
+    assert kept["draft"]["team"][0]["org"] == "Test University"
+    assert (
+        save({**doc, "team": [{**member, "org": "x" * 201}]}, kept["revision"]).status_code == 422
+    )
 
 
 @pytest.mark.parametrize(

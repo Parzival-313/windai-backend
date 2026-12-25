@@ -38,6 +38,8 @@ class Member(CamelModel):
     id: str = Field(pattern=r"^[a-zA-Z0-9-]{1,48}$")
     name: str = Field(min_length=1, max_length=80)
     role: str = Field(default="", max_length=120)
+    org: str = Field(default="", max_length=200, description="University or company.")
+    work: str = Field(default="", max_length=240, description="What this person did.")
     email: Annotated[str, AfterValidator(_email)] = Field(default="", max_length=254)
     photo_id: uuid.UUID | None = None
 

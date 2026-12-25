@@ -342,7 +342,18 @@ def markdown(
             lines += _md_live(s["visual"], live)
             if s["visual"] == "team":
                 lines += [
-                    "- " + ", ".join(x for x in (f"**{m['name']}**", m["role"], m["email"]) if x)
+                    "- "
+                    + ", ".join(
+                        x
+                        for x in (
+                            f"**{m['name']}**",
+                            m["role"],
+                            m.get("org"),
+                            m.get("work"),
+                            m["email"],
+                        )
+                        if x
+                    )
                     for m in doc["team"]
                 ]
     return "\n".join(lines).strip() + "\n"

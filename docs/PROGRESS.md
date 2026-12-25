@@ -346,3 +346,12 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - New sections: What we do and what we do not, From a point to a report, How a pilot would check us. Removed: test year, economics, day workflow, grid planner, control room, demand forecast, planner, measuring.
 - `showcase_live.py` hides `/api/v1/demand/*` and the Grid agent from the lists on the page. The endpoints, the agent and the `/grid/` page still exist in the app.
 - Tests: `test_wind_facts.py` (virtual plant), `test_showcase.py` and `docs-page.test.mjs` (no claim of grid control).
+
+## Product matrix, architecture figures, cover slide — 2026-12-25
+- **Matrix:** seven new sections under Product answer every point of the submission form (98 rows). Each row has an answer, the place in the code and a status: Runs, Filled in, Built switched off, Lab, While building, Team adds, Not used. `js/docs/arch.js` adds the counts, the filter and the search over the tables.
+- **Not claimed:** extra context per piece and cutting by meaning (document search), a local language model, Ollama, tunnels, a named AI-DLC framework. Neo4j, n8n and DSPy are shown as built but switched off.
+- **Figures:** `js/docs/arch.js` + `css/arch.css`: eight pictures with buttons on top (whole system, data flow, AI agents, AI report, document search, live and automatic, hosting and safety, how we built it). A box shows what it does, the tool, the file and its matrix points. All pictures are in the PDF.
+- **Cover:** Present starts with the cover (logo, name, team). The 14 slides keep their numbers.
+- **Team:** members have two new optional fields, `org` and `work`. Names are only in the database, not in the repository.
+- **Corrected:** the page said every AI text with an unknown number is rejected. That is true for AI comments and the agent tools, not for the free chat. The page now says so.
+- **Tests:** `frontend/tests/matrix.test.mjs` (every point has a row, nothing switched off is shown as running, every file named in a figure exists).
