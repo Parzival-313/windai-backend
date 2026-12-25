@@ -66,6 +66,9 @@ def measured() -> dict[str, Any]:
         "from": days[0][0].isoformat(),
         "to": days[-1][0].isoformat(),
         "days": len(days),
+        "daysLeftOut": len(log["complete"]) - len(days),
+        "hours": len(values),
+        "mwh": round(sum(values)),
         "meanMw": round(mean, 2),
         "gwhPerYear": round(mean * HOURS_PER_YEAR / 1000, 1),
         "zeroHoursPct": round(100 * sum(v == 0 for v in values) / len(values)),
@@ -96,6 +99,12 @@ def plant_check(db: Session) -> dict[str, Any]:
     expected_pct = round(
         100 * p["expectedGwhPerYear"] * 1000 / (p["capacityMw"] * HOURS_PER_YEAR), 1
     )
+    other_gwh = p["otherPlanCfPct"] / 100 * p["capacityMw"] * HOURS_PER_YEAR / 1000
+    reported_gwh = p["reportedGwhTwoYears"] / 2
+
+    def less(made: float, plan: float) -> int:
+        return round(100 * (1 - made / plan))
+
     return {
         "plant": p,
         "measured": real,
@@ -103,7 +112,12 @@ def plant_check(db: Session) -> dict[str, Any]:
         "expectedPct": expected_pct,
         "ours": ours,
         "inside": ours["lowPct"] <= real_pct <= ours["highPct"],
-        "shortfallPct": round(100 * (1 - real["gwhPerYear"] / p["expectedGwhPerYear"])),
+        "shortfallPct": less(real["gwhPerYear"], p["expectedGwhPerYear"]),
+        # The same newspaper gives the output of two years and a second, lower plan.
+        "reportedGwhPerYear": round(reported_gwh),
+        "reportedLessPct": less(reported_gwh, p["expectedGwhPerYear"]),
+        "otherPlanGwhPerYear": round(other_gwh),
+        "otherLessPct": less(real["gwhPerYear"], other_gwh),
     }
 
 

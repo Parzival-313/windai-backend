@@ -10,7 +10,7 @@ from PIL import Image
 from app.core import security
 from app.models.showcase import ShowcaseSettings, ShowcaseView
 from app.models.user import User
-from app.services import auth_service, rich_text, showcase_live, showcase_service
+from app.services import auth_service, rich_text, showcase_live, showcase_service, wind_facts
 
 BASE = "/api/v1/showcase"
 ADMIN = BASE + "/admin"
@@ -398,3 +398,24 @@ def test_markdown_export(client, auth_headers):
     assert (
         "```mermaid" in r.text and "| `/api/v1/site-design/try` |" in r.text and "{{" not in r.text
     )
+
+
+def test_the_41_percent_can_be_followed_step_by_step(client, auth_headers):
+    """Cox's Bazar: the plan, the log and every step between them, as the page prints them."""
+    plan, made = wind_facts.plant(), wind_facts.measured()
+    mean = made["mwh"] / made["hours"]
+    assert round(mean, 2) == made["meanMw"] and made["hours"] == 24 * made["days"]
+    assert round(mean * 8760 / 1000, 1) == made["gwhPerYear"]
+    less = round(100 * (1 - made["gwhPerYear"] / plan["expectedGwhPerYear"]))
+
+    _access(client, auth_headers, mode="on")
+    sections = {s["id"]: s for s in client.get(BASE).json()["doc"]["sections"]}
+    assert (
+        "Cox's Bazar" in sections["problem"]["title"]
+        and f"{less} %" in sections["problem"]["title"]
+    )
+    steps = sections["plant-gap"]["body"]
+    for part in (f"{made['mwh']:,}", f"{made['hours']:,}", f"= {less} %", plan["url"], "powergrid"):
+        assert part in steps, part
+    for place in ("problem", "proof-map", "impact", "evidence", "claims-check", "matrix-texts"):
+        assert '"#plant-gap"' in sections[place]["body"], place

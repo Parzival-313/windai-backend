@@ -380,3 +380,9 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - **Product demo:** the red text "' ' is not a valid selector" at the first load is gone (`plant.js`).
 - **Architecture figures:** icons, six colours by kind, plain words for each box and step (`arch-look.js`), tool names behind a switch, lines only for the chosen box. **Full screen:** the whole picture, then one step at a time with the arrow keys.
 - **Slide 15, Thank You** (`pitch-thanks`): three facts, the sea, the team.
+
+## Cox's Bazar named, and the 41 % calculated step by step — 2026-12-25
+- "Our biggest plant makes 41 % less than planned" now names Cox's Bazar on the slide, in Proof, in the figures and in the texts for the form.
+- New section *Cox's Bazar: how we get 41 %* (`plant-gap`): eight steps from the live values, each with its source; every mention links to it, to the plan (TBS), the log (Power Grid) and "largest" (The Daily Star).
+- Found while checking: The Daily Star also reports 184 GWh in two years (92 a year, 37 % less) and a second, lower plan, 23 % of full power (121 GWh a year, 29 % less), and weaker wind as a possible reason. All three are shown.
+- **Links on slides:** during Present an inner link did nothing. It now opens the section over the slide; *Back to the slide* or Escape closes it.

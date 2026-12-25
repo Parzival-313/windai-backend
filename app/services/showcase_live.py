@@ -228,6 +228,11 @@ BLOCKS: dict[str, Callable[[FastAPI, Session], dict[str, Any]]] = {
 }
 
 
+def _day(iso: str) -> str:
+    d = datetime.fromisoformat(iso)
+    return f"{d.day} {d:%B %Y}"
+
+
 def _wind_values(w: dict[str, Any]) -> dict[str, str]:
     check, area, example, error = w["check"], w["area"], w["example"], w["error"]
     ours, base, plant = check["ours"], example["cases"][0], check["plant"]
@@ -237,7 +242,8 @@ def _wind_values(w: dict[str, Any]) -> dict[str, str]:
     open_gw = area["counts"]["open"] * area["blockMw"] / 1000
     sea = demand_service.facts()
     sea_price = sea["seaFarmUsdBillion"] / sea["seaFarmMw"] * 1000  # billion dollars for each GW
-    gap = (plant["expectedGwhPerYear"] - check["measured"]["gwhPerYear"]) * tariff  # million BDT
+    made = check["measured"]
+    gap = (plant["expectedGwhPerYear"] - made["gwhPerYear"]) * tariff  # million BDT
     return {
         "w.gapMillion": f"{round(gap, -1):,.0f}",
         "w.realPct": f"{check['realPct']}",
@@ -245,7 +251,23 @@ def _wind_values(w: dict[str, Any]) -> dict[str, str]:
         "w.shortfallPct": str(check["shortfallPct"]),
         "w.realGwh": f"{check['measured']['gwhPerYear']:.0f}",
         "w.expectedGwh": f"{plant['expectedGwhPerYear']:.0f}",
-        "w.logDays": str(check["measured"]["days"]),
+        "w.logDays": str(made["days"]),
+        "w.logLeftOut": str(made["daysLeftOut"]),
+        "w.logFrom": _day(made["from"]),
+        "w.logTo": _day(made["to"]),
+        "w.logHours": f"{made['hours']:,}",
+        "w.logMwh": f"{made['mwh']:,}",
+        "w.realMw": f"{made['meanMw']:.2f}",
+        "w.realGwh1": f"{made['gwhPerYear']:.1f}",
+        "w.expectedGwh1": f"{plant['expectedGwhPerYear']:.1f}",
+        "w.gapGwh": f"{plant['expectedGwhPerYear'] - made['gwhPerYear']:.1f}",
+        "w.bdtPerUsd": f"{plant['bdtPerUsd']}",
+        "w.reportedGwhTwoYears": str(plant["reportedGwhTwoYears"]),
+        "w.reportedGwh": str(check["reportedGwhPerYear"]),
+        "w.reportedLessPct": str(check["reportedLessPct"]),
+        "w.otherPlanPct": str(plant["otherPlanCfPct"]),
+        "w.otherPlanGwh": str(check["otherPlanGwhPerYear"]),
+        "w.otherLessPct": str(check["otherLessPct"]),
         "w.zeroHoursPct": str(check["measured"]["zeroHoursPct"]),
         "w.physicsPct": f"{ours['physicsPct']}",
         "w.aiPct": f"{ours['aiPct']}",
