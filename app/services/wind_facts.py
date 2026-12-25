@@ -3,19 +3,25 @@
 - `plant_check`: the AEOLUS estimate for Cox's Bazar against what the real plant there produced;
 - `study_area`: how much of the sea can be built on, and what the best places could make;
 - `worked_example`: the 108 MW Cox's Bazar example with its nine money cases;
-- `try_search`: the app's real site search, open to visitors because it saves nothing.
+- `try_search`: the app's real site search, open to visitors because it saves nothing;
+- `try_plant`: N turbines of one type at one place, from layout to money. It saves nothing either.
 """
 
 import json
+import uuid
 from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.errors import FieldValidationError
 from app.physics.aep import HOURS_PER_YEAR
+from app.physics.geo import frame
+from app.physics.layout import generate_layout
 from app.schemas.advisor import FinancialAssumptionsOverride
-from app.schemas.site_design import SuggestIn, TryIn
+from app.schemas.resource import DEMO_DISCLAIMER
+from app.schemas.site_design import SuggestIn, TryIn, TryPlantIn
 from app.services import (
     advisor_insight,
     atlas_service,
@@ -23,6 +29,7 @@ from app.services import (
     ml_service,
     resource_service,
     site_design_service,
+    study_grid,
     turbine_service,
 )
 from app.services.study_grid import DATA
@@ -250,6 +257,7 @@ def try_search(db: Session, q: TryIn) -> dict[str, Any]:
                 "coastKm": c.coast_km,
                 "cyclones": c.cyclones,
                 "turbine": c.turbine,
+                "turbineId": c.turbine_class_id,
                 "turbines": c.suggested_count,
                 "yield": _yield_at(db, c.lat, c.lon, c.turbine_class_id, c.suggested_count),
                 "monthMs": _month_ms().get((round(c.lat, 3), round(c.lon, 3))),
@@ -270,4 +278,100 @@ def try_search(db: Session, q: TryIn) -> dict[str, Any]:
         "howRanked": found.search.how_ranked,
         "places": places,
         "disclaimer": found.disclaimer,
+    }
+
+
+def _layout(lat: float, lon: float, count: int, rotor_m: float) -> dict[str, Any]:
+    """Where the turbines would stand, in metres from the centre (east, north)."""
+    wind = resource_service.get_resource_for_coords(lat, lon, site_id=uuid.uuid4())
+    direction = round(wind.dominant_dir_deg) % 360
+    radius, _ = site_design_service._fit_radius(lat, lon, count, rotor_m, direction, 1000)
+    plan = generate_layout(
+        lat=lat,
+        lon=lon,
+        radius_m=radius,
+        count=count,
+        rotor_d_m=rotor_m,
+        layout_dir_deg=direction,
+    )
+    local = [frame(lat, lon).to_local(t.lat, t.lon) for t in plan.turbines]
+    return {
+        "radiusM": radius,
+        "windFromDeg": direction,
+        "spacing": list(plan.info.spacing),
+        "placed": plan.info.placed,
+        "xy": [[round(x), round(-z)] for x, z in local],
+    }
+
+
+def try_plant(db: Session, q: TryPlantIn) -> dict[str, Any]:
+    """Pre-feasibility of a virtual plant: layout, energy with its range, cost and nine cases."""
+    cell, problems = study_grid.cell_at(q.lat, q.lon), study_grid.problems_at(q.lat, q.lon)
+    if cell is None:
+        message = problems[0] if problems else "This place is on land. Choose a place at sea."
+        raise FieldValidationError("lat", message, "not_at_sea")
+    cls = turbine_service.get_class(db, q.model)
+    layout = _layout(q.lat, q.lon, q.count, cls.rotor_d_m)
+    y = _yield_at(db, q.lat, q.lon, cls.id, layout["placed"])
+    facts = advisor_insight.financial_facts(
+        {
+            "name": study_grid.describe(q.lat, q.lon),
+            "technical": {
+                "physics": {
+                    "aep_mwh": y["physicsMwh"],
+                    "n_turbines": layout["placed"],
+                    "rated_power_kw": cls.rated_kw,
+                },
+                "ml": {"aep_mwh": y["aiMwh"]},
+            },
+        },
+        FinancialAssumptionsOverride(
+            capex_bdt_per_mw=q.capex_bdt_per_mw, tariff_bdt_per_mwh=q.tariff_bdt_per_mwh
+        ),
+    )
+    base = facts["cases"][0]
+    home = [r for r in references() if r["state"] == "BD"]
+    return {
+        "name": facts["site"],
+        "lat": q.lat,
+        "lon": q.lon,
+        "depthM": round(cell["depth_m"]),
+        "coastKm": round(cell["coast_km"]),
+        "cyclones": int(cell["cyclones"]),
+        "warnings": list(problems),
+        "turbine": {
+            "id": cls.id,
+            "ratedMw": cls.rated_kw / 1000,
+            "rotorM": cls.rotor_d_m,
+            "hubM": cls.hub_h_m,
+        },
+        "turbines": layout["placed"],
+        "layout": layout,
+        "yield": y,
+        "monthMs": _month_ms().get((round(cell["lat"], 3), round(cell["lon"], 3))),
+        "windierThan": sum(y["windMs"] > r["windMs"] for r in home),
+        "homePlaces": len(home),
+        "costBdt": round(y["capacityMw"] * q.capex_bdt_per_mw),
+        "discountPct": round(100 * facts["assumptions"]["discount_rate"], 1),
+        "lifeYears": facts["assumptions"]["project_life_years"],
+        "money": {
+            k: {
+                "bdtPerKwh": round(base[f"{key}_lcoe_bdt_per_mwh"] / 1000, 1),
+                "breakEvenBdtPerKwh": round(facts[f"{key}_breakeven_tariff_bdt_per_mwh"] / 1000, 1),
+                "npvBdt": base[f"{key}_npv_bdt"],
+                "irrPct": base[f"{key}_irr_pct"],
+            }
+            for k, key in (("physics", "physics"), ("ai", "ml"))
+        },
+        "cases": [
+            {
+                "name": c["case"],
+                "physicsPays": c["physics_npv_bdt"] >= 0,
+                "aiPays": c["ml_npv_bdt"] >= 0,
+                "physicsIrrPct": c["physics_irr_pct"],
+                "aiIrrPct": c["ml_irr_pct"],
+            }
+            for c in facts["cases"]
+        ],
+        "disclaimer": DEMO_DISCLAIMER,
     }

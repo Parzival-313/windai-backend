@@ -338,3 +338,11 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
   the big numbers" says so, and explains why the World Bank map shows 0 GW for Bangladesh.
 - **Nine steps:** 1, 2, 5, 6, 7, 8 are live; 3, 4, 9 exist only in the research code. That code gives 197 GWh a year for Cox's Bazar
   against about 86 in reality, so its results are not used on the platform.
+
+## /docs corrected to the real scope — 2026-12-25
+- The page now describes one product: a pre-feasibility check of a virtual wind plant. Everything about demand response, power cuts and running the grid was taken out, because that is the government's work.
+- New `POST /api/v1/site-design/plant` (`wind_facts.try_plant`): place, turbine class and count in; layout, energy with its range, cost, nine money cases and break-even price out. Public, 240 a minute, saves nothing, 422 on land, in the Sundarbans or outside the data.
+- Live demo `frontend/js/docs/plant.js` (place, plant, energy, money, decision) replaces the grid demo and the old site finder. New figures `pitch-promise` and `pitch-prices`.
+- New sections: What we do and what we do not, From a point to a report, How a pilot would check us. Removed: test year, economics, day workflow, grid planner, control room, demand forecast, planner, measuring.
+- `showcase_live.py` hides `/api/v1/demand/*` and the Grid agent from the lists on the page. The endpoints, the agent and the `/grid/` page still exist in the app.
+- Tests: `test_wind_facts.py` (virtual plant), `test_showcase.py` and `docs-page.test.mjs` (no claim of grid control).

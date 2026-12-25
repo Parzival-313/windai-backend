@@ -305,9 +305,19 @@ def test_numbers_follow_the_application(client, auth_headers, monkeypatch):
     after = client.get(BASE + "/live").json()
     assert after["counts"]["sites"] == before["counts"]["sites"] + 1
     assert after["values"]["live.sites"] == str(after["counts"]["sites"])
-    assert after["api"]["count"] == sum(
-        len(m) for m in client.get("/openapi.json").json()["paths"].values()
-    )
+    paths = client.get("/openapi.json").json()["paths"]
+    ours = [m for path, m in paths.items() if not path.startswith(showcase_live.NOT_OURS)]
+    assert after["api"]["count"] == sum(map(len, ours)) < sum(map(len, paths.values()))
+
+
+def test_the_page_does_not_claim_to_run_the_grid(client, auth_headers):
+    """Aeolus AI is a pre-feasibility check. Power flow is the grid operator's work."""
+    _access(client, auth_headers, mode="on")
+    page = client.get(BASE).json()
+    text = json.dumps([page["doc"], page["live"]["features"], page["live"]["agents"]]).lower()
+    for claim in ("demand response", "use that can wait", "openadr", "stop button", "moved use"):
+        assert claim not in text, claim
+    assert not any("/demand" in e["path"] for e in page["live"]["api"]["endpoints"])
 
 
 def test_a_broken_block_does_not_close_the_page(client, auth_headers, monkeypatch):

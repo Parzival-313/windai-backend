@@ -84,3 +84,54 @@ def test_price_changes_the_money_but_not_the_place(client):
 )
 def test_open_search_refuses_bad_input(client, body):
     assert client.post(TRY, json=body).status_code == 422
+
+
+PLANT = "/api/v1/site-design/plant"
+
+
+def test_virtual_plant_answers_the_whole_question(client, db):
+    before = db.query(Site).count()
+    at = client.post(TRY, json={}).json()["places"][0]
+    ask = {"lat": at["lat"], "lon": at["lon"], "model": "g62", "count": 20}
+    r = client.post(PLANT, json=ask)
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["disclaimer"] and p["warnings"] == [] and p["name"] == at["name"]
+    assert p["turbines"] == len(p["layout"]["xy"]) == 20
+    assert p["yield"]["capacityMw"] == pytest.approx(124)
+    assert p["yield"]["physicsMwh"] < p["yield"]["aiMwh"]
+    assert max(x * x + y * y for x, y in p["layout"]["xy"]) <= p["layout"]["radiusM"] ** 2
+    assert len(p["cases"]) == 9 and len(p["monthMs"]) == 12
+    assert p["money"]["ai"]["bdtPerKwh"] < p["money"]["physics"]["bdtPerKwh"]
+    assert db.query(Site).count() == before
+
+
+def test_virtual_plant_agrees_with_the_search(client):
+    at = client.post(TRY, json={"targetMw": 108}).json()["places"][0]
+    ask = {k: at[k] for k in ("lat", "lon")} | {"model": at["turbineId"], "count": at["turbines"]}
+    p = client.post(PLANT, json=ask).json()
+    assert p["yield"] == at["yield"] and p["costBdt"] == at["costBdt"]
+    assert p["money"]["ai"]["bdtPerKwh"] == at["money"]["ai"]["bdtPerKwh"]
+
+
+def test_more_turbines_make_more_energy_and_a_higher_price_pays(client):
+    at = client.post(TRY, json={}).json()["places"][0]
+    ask = {k: at[k] for k in ("lat", "lon")}
+    small, big = (client.post(PLANT, json=ask | {"count": n}).json() for n in (10, 40))
+    assert big["yield"]["physicsMwh"] == pytest.approx(4 * small["yield"]["physicsMwh"], rel=1e-3)
+    rich = client.post(PLANT, json=ask | {"tariffBdtPerMwh": 60_000}).json()
+    assert all(c["aiPays"] and c["physicsPays"] for c in rich["cases"])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"lat": 23.8, "lon": 90.4},  # Dhaka, on land
+        {"lat": 21.9, "lon": 89.5},  # the Sundarbans
+        {"lat": 21.0, "lon": 91.0, "count": 0},
+        {"lat": 21.0, "lon": 91.0, "model": "x"},
+        {"lat": 0, "lon": 0},
+    ],
+)
+def test_virtual_plant_refuses_a_place_or_design_that_cannot_be(client, body):
+    assert client.post(PLANT, json=body).status_code == 422

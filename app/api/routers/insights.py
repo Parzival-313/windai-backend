@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request, Response
 from app.api.deps import CurrentUser, DbSession
 from app.core.rate_limit import insight_limit, limiter
 from app.schemas.insight import HeatmapOut, InsightIn, InsightOut, SiteScoreOut
-from app.schemas.site_design import TryIn
+from app.schemas.site_design import TryIn, TryPlantIn
 from app.services import atlas_service, insight_service, site_service, wind_facts
 
 router = APIRouter(tags=["insights"])
@@ -42,6 +42,19 @@ def atlas(request: Request) -> Response:
 @limiter.limit("240/minute")  # one Wi-Fi is one address, and each slider move asks again
 def try_search(request: Request, body: TryIn, db: DbSession) -> dict[str, Any]:
     return wind_facts.try_search(db, body)
+
+
+@router.post(
+    "/site-design/plant",
+    summary="Pre-feasibility check of a virtual wind plant at sea (public, saves nothing)",
+    responses={
+        422: {"description": "Invalid input, or a place where no plant can stand"},
+        429: {"description": "Too many requests"},
+    },
+)
+@limiter.limit("240/minute")
+def try_plant(request: Request, body: TryPlantIn, db: DbSession) -> dict[str, Any]:
+    return wind_facts.try_plant(db, body)
 
 
 @router.get(

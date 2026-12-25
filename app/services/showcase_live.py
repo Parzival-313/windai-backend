@@ -30,6 +30,10 @@ from app.services.showcase_service import DHAKA
 
 logger = logging.getLogger(__name__)
 CACHE_SECONDS = 20
+# AEOLUS checks virtual wind plants. Running the power grid is the government's work, so the
+# experimental grid planner is not part of the product that /docs describes.
+NOT_OURS = "/api/v1/demand"
+NOT_OUR_AGENTS = {"grid"}
 
 
 class Traffic:
@@ -83,6 +87,8 @@ def _counts(app: FastAPI, db: Session) -> dict[str, Any]:
 def _api(app: FastAPI, db: Session) -> dict[str, Any]:
     rows = []
     for path, methods in app.openapi()["paths"].items():
+        if path.startswith(NOT_OURS):
+            continue
         for method, op in methods.items():
             rows.append(
                 {
@@ -115,7 +121,8 @@ def _agents(app: FastAPI, db: Session) -> dict[str, Any]:
     return {
         "agents": [
             {"name": a.label, "does": a.routes, "tools": list(a.tools)}
-            for a in chat_agents.AGENTS.values()
+            for key, a in chat_agents.AGENTS.items()
+            if key not in NOT_OUR_AGENTS
         ],
         "models": list(get_settings().groq_models),
     }
@@ -150,6 +157,7 @@ _FEATURES = (
     ("Wind and yearly energy of a site", "Estimate", "/api/v1/sites/{site_id}/yield", None),
     ("AI correction with a range", "Estimate", "/api/v1/sites/{site_id}/yield/ml", None),
     ("Wind forecast for 1 to 3 days", "Estimate", "/api/v1/sites/{site_id}/forecast", None),
+    ("Virtual wind plant: layout, energy, cost", "Design", "/api/v1/site-design/plant", None),
     ("Turbine layout", "Design", "/api/v1/sites/{site_id}/layout/generate", None),
     ("What-if: other turbines or numbers", "Design", "/api/v1/sites/{site_id}/what-if", None),
     ("Cost per unit, NPV and IRR in BDT", "Money", "/api/v1/sites/{site_id}/financials", None),
@@ -161,12 +169,6 @@ _FEATURES = (
     ("Data lake with history", "Data", "/api/v1/analytics/query", "Data lake"),
     ("Tools for other AI assistants (MCP)", "Data", None, None),
     ("Graph of sites and turbines", "Data", None, "Knowledge graph"),
-    ("Day-ahead forecast of electricity demand", "Grid", "/api/v1/demand/plan", None),
-    ("Plan for use that can wait, with grid checks", "Grid", "/api/v1/demand/plan", None),
-    ("Stop button and closed hours for the control room", "Grid", "/api/v1/demand/plan", None),
-    ("Safety drills", "Grid", "/api/v1/demand/drills", None),
-    ("Signed plans that show any change", "Grid", "/api/v1/demand/plan/verify", None),
-    ("Plan as CSV or OpenADR 3 shaped event", "Grid", "/api/v1/demand/plan/event", None),
 )
 
 

@@ -232,6 +232,17 @@ class TryIn(_In):
     tariff_bdt_per_mwh: float = Field(14_700, ge=1_000, le=60_000)
 
 
+class TryPlantIn(_In):
+    """A virtual wind plant on /docs: N turbines of one type at one place. Nothing is built."""
+
+    lat: float = _lat()
+    lon: float = _lon()
+    model: Literal["g36", "g45", "g62"] = "g36"
+    count: int = Field(30, ge=COUNT_MIN, le=COUNT_MAX)
+    capex_bdt_per_mw: float = Field(238_000_000, ge=50_000_000, le=1_000_000_000)
+    tariff_bdt_per_mwh: float = Field(14_700, ge=1_000, le=60_000)
+
+
 class BestSiteIn(SuggestIn):
     limit: int = Field(3, ge=1, le=10, description="How many alternatives to compare.")
     name: str | None = Field(None, max_length=48)
