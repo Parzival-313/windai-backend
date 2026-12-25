@@ -48,6 +48,23 @@ The AI makes the forecast. It matters on unusual days: on the 67 days for which 
 "same as yesterday" by 9.7 %, the average of the last 7 days by 17.9 %. Over the whole year it adds little. On 340 days the daily plan with the AI forecast lowers the highest hour by 463 MW on average, one timetable a month made
 without AI by 442 MW, and a simple fixed rule by 48 MW. Choosing the hours well is what counts.
 
+The AI is also the guard against false data. If all data of a day are 15 % too high or too low, it notices 97 of 100 cases. "Same as
+yesterday" notices 40 at most, the average of 7 days 17 at most, with about the same number of false alarms. For a normal day one
+timetable a month is nearly as good: it brings 97 % of the value and needs no daily message, so a start with the timetable makes sense. A new plan each day adds little on top
+and does not pay for itself. It is for days when oil plants have no spare power (then only the careful daily plan does hardly any harm), when an
+hour must be closed, or when the AI expects something unusual.
+
+## Forecasts sealed before the day
+
+Each evening the forecast for the next day can be written into a file with a fingerprint that is never written again. The next day the
+public grid log marks it. This tests the forecast. The effect of the plan stays a simulation, because nobody follows the plan.
+
+## Nine zones
+
+The Power Development Board publishes one evening value a day for nine zones. In 2026 the Mymensingh zone used 8.5 % of the evening power
+and had 24.6 % of the power cuts. It lost 12.5 % of its evening use, Dhaka 2.2 %. If no zone could help another, 77 % of the planner's
+evening effect would be left, or 84 % if users are signed up first where the cuts were worst. Single power lines are not known to us.
+
 ## One business
 
 The planner also works for one company with its own meter file (slide 7, "One business"). It shows the usage, a forecast, a plan and

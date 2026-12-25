@@ -5,6 +5,7 @@
     docker compose exec api python -m app.cli seed-sites
     docker compose exec api python -m app.cli ingest-docs
     docker compose exec api python -m app.cli demand-backtest
+    docker compose exec api python -m app.cli seal-tomorrow
 
 `argparse` is the stdlib equivalent of Go's `flag` package (with subcommands).
 Passwords are only ever read interactively (`getpass`, no echo) — never from flags,
@@ -45,6 +46,14 @@ def demand_backtest_cmd() -> int:
     text = json.dumps(proof, ensure_ascii=False, separators=(",", ":"))
     demand_proof.FILE.write_text(text + "\n", encoding="utf-8")
     print(f"{proof['days']} days with wind: {proof['methods']['both']}")
+    return 0
+
+
+def seal_tomorrow_cmd() -> int:
+    from app.services import sealed_service
+
+    made = sealed_service.seal()
+    print(f"Sealed {made['day']} at {made['madeAt']}, sha256 {made['sha256']}")
     return 0
 
 
@@ -171,6 +180,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "demand-backtest", help="Repeat the one-year demand-response test and save its result"
     )
+    sub.add_parser("seal-tomorrow", help="Write tomorrow's demand forecast down, before the day")
 
     p_ingest = sub.add_parser(
         "ingest-docs", help="Embed rag_docs/*.md into PostgreSQL pgvector (doc_chunks)"
@@ -197,6 +207,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return set_role_cmd(args.email, args.role)
         if args.command == "demand-backtest":
             return demand_backtest_cmd()
+        if args.command == "seal-tomorrow":
+            return seal_tomorrow_cmd()
         if args.command == "ingest-docs":
             return ingest_docs_cmd(docs_dir=args.dir)
     except AppError as exc:

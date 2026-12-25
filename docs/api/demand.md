@@ -13,6 +13,7 @@ Base path `/api/v1/demand`. Everything is public except deciding: that needs an 
 | POST | `/plan/csv` | The same plan as a table |
 | POST | `/plan/event` | The same plan as an event in the shape of OpenADR 3, signed. The shape is not certified |
 | POST | `/plan/verify` | Send a plan back: `genuine` (made here, unchanged), `approved` (by an operator, and plans are not stopped), `expired` |
+| GET | `/sealed` | Forecasts written down before their day, marked against the grid's log: `missPct` so far, `yesterdayMissPct`, `unchanged` (the fingerprint fits), `beforeTheDay` |
 | GET | `/decisions` | The decision log: the last 20 rows without names, `stopped`, and `unchanged` (every seal fits) |
 | POST | `/decisions` | Admin only. `{"decision": "approved", "plan": {…}}` |
 
@@ -79,3 +80,11 @@ Errors: 404 for a day that is not in the log, 422 for bad input, 503 `LIVE_LOG_U
 The API gives advice only. It has no connection to any equipment.
 
 New in the year tests: `weekMapePct` (forecast error of the 7-day average), `methods.betterRule` (the best simple rule we tried, chosen afterwards) and `highestHourMw` (the one highest hour of the year: before, with wind, with wind and plan). `unusualDays` compares the ways on the fifth of days for which the AI expected the biggest change, `carefulPlan` is the money of the careful plan, `cutPrice` says how both plans pay back without spare oil power if a cut costs people more (BDT 70 and 227, with and without spare oil power), `outsideCheck` compares our count of undelivered power with an outside study, and `dataCheck.caughtPct` says how many false readings are noticed. In a plan, `savings.planAdds` is what the plan adds after the wind has been counted.
+
+Also in `/wind-backtest`: `zones` (nine zones: share of demand and of cuts, and the evening cuts avoided if no zone could help another), `guard` (how often the AI, yesterday and the 7-day average notice false data, with their false alarms) `timetableWorth` (value of one timetable a month beside the daily plan, and on how many days the mix sends a new plan) and `falseDays` (whole false days of several sizes: how many are noticed, and what the others would do). New ways in `methods` and `noSpareOilGwh`: `carefulTable` and `mix`. A plan for today has `openHours`: hours of yesterday that the operator had not published yet and the AI filled in, `filledHours` (hours of the last week that the operator left out; a straight line stands there) and `yesterday` (as measured). Every plan has `addedInCutHoursMw`: the most use added in an hour that had power cuts the day before. `guard.ways` has the plain formula too (`formula`, and `formulaStrict` with as many false alarms as the AI); `plainFormula` is its miss and its plan. `/backtest` has `stopDuringDay`: a trial of an automatic stop.
+
+## Sealed forecasts
+
+`docker compose exec api python -m app.cli seal-tomorrow` writes `app/data/sealed/<day>.json`. Errors: too early (before 5 pm in Bangladesh, or fewer than 14 hours of today known), already sealed, live log not readable. The worker runs the same step at 8:10, 9:40 and 11:10 pm. When a day is over, its measured hours are kept beside it in `<day>.measured.json`, because the live page forgets old days.
+
+Test: `docker compose run --rm api pytest tests/test_sealed.py tests/test_demand.py tests/test_demand_proof.py`

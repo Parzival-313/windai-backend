@@ -206,7 +206,9 @@ def _wind(app: FastAPI, db: Session) -> dict[str, Any]:
 
 
 def _grid(app: FastAPI, db: Session) -> dict[str, Any]:
-    alone = {k: v for k, v in demand_service.default_backtest().items() if k != "daily"}
+    result = demand_service.default_backtest()
+    alone = {k: v for k, v in result.items() if k != "daily"}
+    alone["worstRiseMw"] = -min(x["peakCutMw"] for x in result["daily"])
     return {
         "year": demand_proof.saved(),
         "alone": alone,
@@ -349,6 +351,62 @@ def _meter_values() -> dict[str, str]:
     }
 
 
+def _pct(year: dict[str, Any], way: str) -> str:
+    """Power cuts avoided if oil plants have no spare power."""
+    return f"{100 * year['noSpareOilGwh'][way] / year['outageGwh']:.1f}"
+
+
+def _zone_values(year: dict[str, Any]) -> dict[str, str]:
+    """Power cuts by zone, and the AI as the guard against false data."""
+    z, ways = year["zones"], year["guard"]["ways"]
+    worst = max(z["zones"], key=lambda v: v["cutOfOwnPct"])
+    capital = next(v for v in z["zones"] if v["name"] == "Dhaka")
+    out = {
+        "g.zWorst": worst["name"],
+        "g.zWorstCut": f"{worst['cutOfOwnPct']}",
+        "g.zWorstUse": f"{worst['demandSharePct']}",
+        "g.zWorstShare": f"{worst['cutSharePct']:.0f}",
+        "g.zDhakaCut": f"{capital['cutOfOwnPct']}",
+        "g.zCutDays": str(z["cutDays"]),
+        "g.zTo": _day(z["to"]),
+        "g.zSame": str(z["sameAsLog"]),
+        "g.zFree": f"{z['eveningCutsEndedPct']['free']:.0f}",
+        "g.zEven": f"{z['eveningCutsEndedPct']['even']:.0f}",
+        "g.zFirst": f"{z['eveningCutsEndedPct']['worstFirst']:.0f}",
+        "g.zEvenLeft": str(z["leftPct"]["even"]),
+        "g.zFirstLeft": str(z["leftPct"]["worstFirst"]),
+        "g.guardAi": str(min(ways["ai"]["wholeDay15"], ways["ai"]["wholeDayLow15"])),
+        "g.guardAiHigh": str(ways["ai"]["wholeDay15"]),
+        "g.guardFalse": str(max(w["falseAlarms"] for w in ways.values())),
+        "g.guardFalseLow": str(min(w["falseAlarms"] for w in ways.values())),
+        "g.worthTablePct": str(year["timetableWorth"]["ofDailyPlanPct"]),
+        "g.worthTableAdds": f"{year['timetableWorth']['bdtPerYear'] / 1e9:.1f}",
+        "g.worthDailyAdds": f"{year['timetableWorth']['dailyPlanAddsBdtPerYear'] / 1e9:.2f}",
+        "g.mixDays": str(year["timetableWorth"]["mixDays"]),
+        "g.mixPeak": str(year["methods"]["mix"]["peakCutMw"]),
+        "g.carefulTablePeak": str(year["methods"]["carefulTable"]["peakCutMw"]),
+        "g.carefulTablePct": str(year["methods"]["carefulTable"]["outageAvoidedPct"]),
+        "g.strictCarefulTablePct": _pct(year, "carefulTable"),
+        "g.dearGasPayback": f"{year['economics']['movePaybackDearGasYears']:.0f}",
+    }
+    for i, x in enumerate(year["falseDays"], 1):
+        out |= {
+            f"g.false{i}Seen": str(x["noticedPct"]),
+            f"g.false{i}Left": str(x["daysNotNoticed"]),
+            f"g.false{i}Peak": str(x["peakCutMw"]),
+            f"g.false{i}Worse": str(x["worsePeakDays"]),
+        }
+    for name, key in (
+        ("Ai", "ai"), ("Week", "week"), ("Yesterday", "yesterday"), ("Formula", "formula"),
+        ("FormulaStrict", "formulaStrict"),
+    ):  # fmt: skip
+        out[f"g.guard{name}Low"] = str(ways[key]["wholeDayLow15"])
+        out[f"g.guard{name}False"] = str(ways[key]["falseAlarms"])
+        if key != "ai":
+            out[f"g.guard{name}"] = str(ways[key]["wholeDay15"])
+    return out
+
+
 def _grid_values(g: dict[str, Any]) -> dict[str, str]:
     year, alone = g["year"], g["alone"]
     m, e, check = year["methods"], year["economics"], year["dataCheck"]
@@ -396,132 +454,145 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
             f"g.{name}GroupPeak": f"{x['peakCutMw']:,}",
             f"g.{name}GroupGwh": f"{x['outageAvoidedGwh']:,.0f}",
         }
-    return out | {
-        "g.aloneOutageGwh": f"{alone['methods']['plan']['outageGwh']:,.0f}",
-        "g.days": str(year["days"]),
-        "g.windMw": f"{year['windMw']:,}",
-        "g.windAvoidedGwh": f"{m['wind']['outageAvoidedGwh']:,.0f}",
-        "g.windSharePct": f"{year['windSharePct']}",
-        "g.windMiss": f"{year['windMissPoints']}",
-        "g.outageGwh": f"{year['outageGwh']:,.0f}",
-        "g.cutDays": str(alone["cutDays"]),
-        "g.planAddsGwh": f"{m['both']['outageAvoidedGwh'] - m['wind']['outageAvoidedGwh']:.0f}",
-        **{
-            f"g.save{c['key'].capitalize()}": f"{1000 * (c['peak'] - c['offPeak']):,.0f}"
-            for c in a["tariffs"]["classes"]
-        },
-        "g.strictMoveGwh": f"{-strict['move']:,.0f}",
-        "g.strictBothPct": f"{100 * strict['both'] / year['outageGwh']:.0f}",
-        "g.strictTablePct": f"{100 * strict['timetable'] / year['outageGwh']:.0f}",
-        "g.strictCarefulPct": f"{100 * strict['careful'] / year['outageGwh']:.0f}",
-        "g.carefulPct": f"{m['careful']['outageAvoidedPct']:.0f}",
-        "g.carefulPeak": f"{m['careful']['peakCutMw']:,}",
-        "g.windTableGwh": f"{m['timetable']['outageAvoidedGwh']:,.0f}",
-        "g.windTablePct": f"{m['timetable']['outageAvoidedPct']:.0f}",
-        "g.windTablePeak": f"{m['timetable']['peakCutMw']:,}",
-        "g.windTableWorse": str(m["timetable"]["worsePeakDays"]),
-        "g.windTableFuelBillion": f"{m['timetable']['fuelSavedBdt'] / 1e9:,.1f}",
-        "g.windTableCo2": f"{round(m['timetable']['co2AvoidedT'], -3):,}",
-        "g.eightMiss": str(year["madeAtEight"]["missPct"]),
-        "g.midnightMiss": str(year["madeAtEight"]["missPctAtMidnight"]),
-        "g.eightPeak": f"{m['early']['peakCutMw']:,}",
-        "g.setupBillion": f"{e['moveSetupBdt'] / 1e9:.0f}",
-        "g.windBetterFuelBillion": f"{m['betterRule']['fuelSavedBdt'] / 1e9:,.1f}",
-        "g.windBetterCo2": f"{round(m['betterRule']['co2AvoidedT'], -3):,}",
-        "g.windWeekFuelBillion": f"{m['week']['fuelSavedBdt'] / 1e9:,.1f}",
-        "g.windWeekCo2": f"{round(m['week']['co2AvoidedT'], -3):,}",
-        "g.windBetterPeak": f"{m['betterRule']['peakCutMw']:,}",
-        "g.windBetterWorse": str(m["betterRule"]["worsePeakDays"]),
-        "g.windBetterGwh": f"{m['betterRule']['outageAvoidedGwh']:,.0f}",
-        "g.windBetterPct": f"{m['betterRule']['outageAvoidedPct']:.0f}",
-        "g.topBefore": f"{year['highestHourMw']['before']:,}",
-        "g.topWind": f"{year['highestHourMw']['wind']:,}",
-        "g.topBoth": f"{year['highestHourMw']['both']:,}",
-        "g.weekMiss": f"{alone['weekMapePct']:.1f}",
-        "g.windWeekPeak": f"{m['week']['peakCutMw']:,}",
-        "g.windWeekGwh": f"{m['week']['outageAvoidedGwh']:,.0f}",
-        "g.windWeekPct": f"{m['week']['outageAvoidedPct']:.0f}",
-        "g.windWeekWorse": str(m["week"]["worsePeakDays"]),
-        "g.betterRulePeak": f"{alone['methods']['betterRule']['peakCutMw']:,}",
-        "g.betterRuleGwh": f"{alone['methods']['betterRule']['outageAvoidedGwh']:,.0f}",
-        "g.betterRuleWorse": str(alone["methods"]["betterRule"]["worsePeakDays"]),
-        "g.realHigher": str(alone["realDay"]["higherPeak"]),
-        "g.realSteeper": str(alone["realDay"]["steeper"]),
-        "g.drillsAll": f"{drills_all:,}",
-        "g.drillsStopped": f"{drills_ok:,}",
-        "g.drillsMissed": str(drills_all - drills_ok),
-        "g.windTarget": f"{g['facts']['windTargetMw']:,}",
-        "g.windToday": str(g["facts"]["windTodayMw"]),
-        "g.peakHour": _clock(alone["profile"]["usage"]),
-        "g.canMoveLow": f"{min(x['canMoveMw'] for x in alone['months']):,}",
-        "g.roomForUsers": f"{alone['economics']['roomForUsersBdtPerKwh']:.1f}",
-        "g.betterDays": str(alone["betterThanRuleDays"]),
-        "g.alonePeakPct": f"{alone['peakCutPct']:.0f}",
-        "g.logDays": str(alone["days"]),
-        "g.lowPct": f"{year['range']['outageAvoidedPct'][0]:.0f}",
-        "g.highPct": f"{year['range']['outageAvoidedPct'][1]:.0f}",
-        "g.lowPeak": f"{year['range']['peakCutMw'][0]:,.0f}",
-        "g.highPeak": f"{year['range']['peakCutMw'][1]:,.0f}",
-        "g.forecastMiss": f"{alone['forecastMapePct']:.1f}",
-        "g.yesterdayMiss": f"{alone['yesterdayMapePct']:.1f}",
-        "g.enabledMw": f"{e['enabledMw']:,}",
-        "g.windPayback": f"{e['windPaybackYears']:.0f}",
-        "g.movePayback": f"{e['movePaybackYears']:.0f}",
-        "g.movePaybackLow": f"{alone['economics']['paybackLowYears']}",
-        "g.movePaybackHigh": f"{alone['economics']['paybackHighYears']}",
-        "g.bothPayback": f"{e['bothPaybackYears']:.0f}",
-        "g.kwYear": f"{e['managedBdtPerKwYear']:,}",
-        "g.kwhMoved": f"{e['managedBdtPerKwhMoved']:.1f}",
-        "g.kwhCut": f"{e['managedBdtPerKwhCutAvoided']:.0f}",
-        "g.kwhCutFuel": f"{e['movedFuelBdtPerKwhCutAvoided']:.0f}",
-        "g.oilPrice": f"{a['fuel']['oilBdtPerKwh']['value']:.0f}",
-        "g.fee": f"{e['feeBdtPerKwYear']:,}",
-        "g.ownCost": f"{e['ownCostBdtPerKwYear']:,}",
-        "g.breakEven": str(e["breakEvenMw"]),
-        "g.feeShare": f"{e['feeShareOfValuePct']:.0f}",
-        "g.usd100mMw": f"{e['usd100mManagedMw']:,}",
-        "g.mixTotalMillion": f"{sum(e['usd100mMix'].values()) / 1e6:,.0f}",
-        "g.burntPct": f"{sum(g['picture']['perThousand'][k] for k in BURNT) / 10:.0f}",
-        "g.renewPct": f"{sum(g['picture']['perThousand'][k] for k in RENEW) / 10:.0f}",
-        "g.held": str(check["daysHeld"]),
-        "g.caught10": str(check["caughtPct"]["oneHour10"]),
-        "g.caughtTwo15": str(check["caughtPct"]["twoHours15"]),
-        "g.caught15": str(check["caughtPct"]["oneHour15"]),
-        "g.caughtDay15": str(check["caughtPct"]["wholeDay15"]),
-        "g.caughtDayLow15": str(check["caughtPct"]["wholeDayLow15"]),
-        "g.caughtDay": str(check["caughtPct"]["wholeDay30"]),
-        "g.unusualDays": str(year["unusualDays"]["days"]),
-        "g.unusualMiss": str(year["unusualDays"]["missPct"]),
-        "g.unusualWeekMiss": str(year["unusualDays"]["weekMissPct"]),
-        "g.unusualYesterdayMiss": str(year["unusualDays"]["yesterdayMissPct"]),
-        "g.unusualYesterday": f"{year['unusualDays']['peakCutMw']['yesterday']:,}",
-        **{
-            f"g.cut{who.title()}{price}": f"{years:.0f}" if years else "Never"
-            for who in ("normal", "careful", "wind")
-            for price, years in year["cutPrice"][who]["paybackYears"].items()
-        },
-        **{
-            f"g.spare{who.title()}{price}": str(years)
-            for who in ("normal", "careful")
-            for price, years in year["cutPrice"]["spareOil"][who].items()
-        },
-        "g.countOurs": f"{year['outsideCheck']['oursGwh']:,.1f}",
-        "g.countTheirs": f"{year['outsideCheck']['theirsGwh']:,.1f}",
-        "g.cutLimit": str(year["cutPrice"]["normal"]["noGainAboveBdt"]),
-        "g.cutLimitCareful": str(year["cutPrice"]["careful"]["noGainAboveBdt"]),
-        **{
-            f"g.worth{name}": f"{year['methods'][k]['valueBdt'] / 1e9:.1f}"
-            for name, k in (("Plan", "both"), ("Table", "timetable"), ("Rule", "betterRule"))
-        },
-        **{
-            f"g.unusual{name}": f"{year['unusualDays']['peakCutMw'][k]:,}"
-            for name, k in (("Both", "both"), ("Week", "week"), ("Table", "timetable"))
-        },
-        "g.carefulPayback": f"{year['carefulPlan']['paybackYears']:.0f}",
-        "g.smaller": str(year["plansMadeSmaller"]),
-        "g.octWind": f"{year['months'][9]['windAvoidedGwh']:.0f}",
-        "g.octBoth": f"{year['months'][9]['bothAvoidedGwh']:.0f}",
-    }
+    return (
+        out
+        | _zone_values(year)
+        | {
+            "g.aloneOutageGwh": f"{alone['methods']['plan']['outageGwh']:,.0f}",
+            "g.days": str(year["days"]),
+            "g.windMw": f"{year['windMw']:,}",
+            "g.windAvoidedGwh": f"{m['wind']['outageAvoidedGwh']:,.0f}",
+            "g.windSharePct": f"{year['windSharePct']}",
+            "g.windMiss": f"{year['windMissPoints']}",
+            "g.outageGwh": f"{year['outageGwh']:,.0f}",
+            "g.cutDays": str(alone["cutDays"]),
+            "g.planAddsGwh": f"{m['both']['outageAvoidedGwh'] - m['wind']['outageAvoidedGwh']:.0f}",
+            **{
+                f"g.save{c['key'].capitalize()}": f"{1000 * (c['peak'] - c['offPeak']):,.0f}"
+                for c in a["tariffs"]["classes"]
+            },
+            "g.strictMoveGwh": f"{-strict['move']:,.0f}",
+            "g.strictBothPct": f"{100 * strict['both'] / year['outageGwh']:.0f}",
+            "g.strictTablePct": f"{100 * strict['timetable'] / year['outageGwh']:.0f}",
+            "g.strictCarefulPct": f"{100 * strict['careful'] / year['outageGwh']:.0f}",
+            "g.carefulPct": f"{m['careful']['outageAvoidedPct']:.0f}",
+            "g.carefulPeak": f"{m['careful']['peakCutMw']:,}",
+            "g.windTableGwh": f"{m['timetable']['outageAvoidedGwh']:,.0f}",
+            "g.windTablePct": f"{m['timetable']['outageAvoidedPct']:.0f}",
+            "g.windTablePeak": f"{m['timetable']['peakCutMw']:,}",
+            "g.windTableWorse": str(m["timetable"]["worsePeakDays"]),
+            "g.windTableFuelBillion": f"{m['timetable']['fuelSavedBdt'] / 1e9:,.1f}",
+            "g.windTableCo2": f"{round(m['timetable']['co2AvoidedT'], -3):,}",
+            "g.fiveMiss": str(year["madeAtEight"]["missPctAtFive"]),
+            "g.idleDays": str(year["carefulPlan"]["idleDays"]),
+            "g.eightMiss": str(year["madeAtEight"]["missPct"]),
+            "g.midnightMiss": str(year["madeAtEight"]["missPctAtMidnight"]),
+            "g.eightPeak": f"{m['early']['peakCutMw']:,}",
+            "g.setupBillion": f"{e['moveSetupBdt'] / 1e9:.0f}",
+            "g.windBetterFuelBillion": f"{m['betterRule']['fuelSavedBdt'] / 1e9:,.1f}",
+            "g.windBetterCo2": f"{round(m['betterRule']['co2AvoidedT'], -3):,}",
+            "g.windWeekFuelBillion": f"{m['week']['fuelSavedBdt'] / 1e9:,.1f}",
+            "g.windWeekCo2": f"{round(m['week']['co2AvoidedT'], -3):,}",
+            "g.windBetterPeak": f"{m['betterRule']['peakCutMw']:,}",
+            "g.windBetterWorse": str(m["betterRule"]["worsePeakDays"]),
+            "g.windBetterGwh": f"{m['betterRule']['outageAvoidedGwh']:,.0f}",
+            "g.windBetterPct": f"{m['betterRule']['outageAvoidedPct']:.0f}",
+            "g.topBefore": f"{year['highestHourMw']['before']:,}",
+            "g.topWind": f"{year['highestHourMw']['wind']:,}",
+            "g.topBoth": f"{year['highestHourMw']['both']:,}",
+            "g.weekMiss": f"{alone['weekMapePct']:.1f}",
+            "g.windWeekPeak": f"{m['week']['peakCutMw']:,}",
+            "g.windWeekGwh": f"{m['week']['outageAvoidedGwh']:,.0f}",
+            "g.windWeekPct": f"{m['week']['outageAvoidedPct']:.0f}",
+            "g.windWeekWorse": str(m["week"]["worsePeakDays"]),
+            "g.betterRulePeak": f"{alone['methods']['betterRule']['peakCutMw']:,}",
+            "g.betterRuleGwh": f"{alone['methods']['betterRule']['outageAvoidedGwh']:,.0f}",
+            "g.betterRuleWorse": str(alone["methods"]["betterRule"]["worsePeakDays"]),
+            "g.realHigher": str(alone["realDay"]["higherPeak"]),
+            "g.stopDays": str(alone["stopDuringDay"]["days"]),
+            "g.stopWorse": str(alone["stopDuringDay"]["higherPeak"]),
+            "g.stopSteeper": str(alone["stopDuringDay"]["steeper"]),
+            "g.stopPeak": str(alone["stopDuringDay"]["peakCutMw"]),
+            "g.stopWithout": str(alone["methods"]["plan"]["peakCutMw"]),
+            "g.realWorstRise": str(alone["worstRiseMw"]),
+            "g.realSteeper": str(alone["realDay"]["steeper"]),
+            "g.drillsAll": f"{drills_all:,}",
+            "g.drillsStopped": f"{drills_ok:,}",
+            "g.drillsMissed": str(drills_all - drills_ok),
+            "g.windTarget": f"{g['facts']['windTargetMw']:,}",
+            "g.windToday": str(g["facts"]["windTodayMw"]),
+            "g.peakHour": _clock(alone["profile"]["usage"]),
+            "g.canMoveLow": f"{min(x['canMoveMw'] for x in alone['months']):,}",
+            "g.roomForUsers": f"{alone['economics']['roomForUsersBdtPerKwh']:.1f}",
+            "g.betterDays": str(alone["betterThanRuleDays"]),
+            "g.alonePeakPct": f"{alone['peakCutPct']:.0f}",
+            "g.logDays": str(alone["days"]),
+            "g.lowPct": f"{year['range']['outageAvoidedPct'][0]:.0f}",
+            "g.highPct": f"{year['range']['outageAvoidedPct'][1]:.0f}",
+            "g.lowPeak": f"{year['range']['peakCutMw'][0]:,.0f}",
+            "g.highPeak": f"{year['range']['peakCutMw'][1]:,.0f}",
+            "g.forecastMiss": f"{alone['forecastMapePct']:.1f}",
+            "g.yesterdayMiss": f"{alone['yesterdayMapePct']:.1f}",
+            "g.enabledMw": f"{e['enabledMw']:,}",
+            "g.windPayback": f"{e['windPaybackYears']:.0f}",
+            "g.movePayback": f"{e['movePaybackYears']:.0f}",
+            "g.movePaybackLow": f"{alone['economics']['paybackLowYears']}",
+            "g.movePaybackHigh": f"{alone['economics']['paybackHighYears']}",
+            "g.bothPayback": f"{e['bothPaybackYears']:.0f}",
+            "g.kwYear": f"{e['managedBdtPerKwYear']:,}",
+            "g.kwhMoved": f"{e['managedBdtPerKwhMoved']:.1f}",
+            "g.kwhCut": f"{e['managedBdtPerKwhCutAvoided']:.0f}",
+            "g.kwhCutFuel": f"{e['movedFuelBdtPerKwhCutAvoided']:.0f}",
+            "g.oilPrice": f"{a['fuel']['oilBdtPerKwh']['value']:.0f}",
+            "g.fee": f"{e['feeBdtPerKwYear']:,}",
+            "g.ownCost": f"{e['ownCostBdtPerKwYear']:,}",
+            "g.breakEven": str(e["breakEvenMw"]),
+            "g.feeShare": f"{e['feeShareOfValuePct']:.0f}",
+            "g.usd100mMw": f"{e['usd100mManagedMw']:,}",
+            "g.mixTotalMillion": f"{sum(e['usd100mMix'].values()) / 1e6:,.0f}",
+            "g.burntPct": f"{sum(g['picture']['perThousand'][k] for k in BURNT) / 10:.0f}",
+            "g.renewPct": f"{sum(g['picture']['perThousand'][k] for k in RENEW) / 10:.0f}",
+            "g.held": str(check["daysHeld"]),
+            "g.caught10": str(check["caughtPct"]["oneHour10"]),
+            "g.caughtTwo15": str(check["caughtPct"]["twoHours15"]),
+            "g.caught15": str(check["caughtPct"]["oneHour15"]),
+            "g.caughtDay15": str(check["caughtPct"]["wholeDay15"]),
+            "g.caughtDayLow15": str(check["caughtPct"]["wholeDayLow15"]),
+            "g.caughtDay": str(check["caughtPct"]["wholeDay30"]),
+            "g.unusualDays": str(year["unusualDays"]["days"]),
+            "g.unusualMiss": str(year["unusualDays"]["missPct"]),
+            "g.unusualWeekMiss": str(year["unusualDays"]["weekMissPct"]),
+            "g.unusualFormulaMiss": str(year["unusualDays"]["formulaMissPct"]),
+            "g.unusualYesterdayMiss": str(year["unusualDays"]["yesterdayMissPct"]),
+            "g.unusualYesterday": f"{year['unusualDays']['peakCutMw']['yesterday']:,}",
+            **{
+                f"g.cut{who.title()}{price}": f"{years:.0f}" if years else "Never"
+                for who in ("normal", "careful", "wind")
+                for price, years in year["cutPrice"][who]["paybackYears"].items()
+            },
+            **{
+                f"g.spare{who.title()}{price}": str(years)
+                for who in ("normal", "careful")
+                for price, years in year["cutPrice"]["spareOil"][who].items()
+            },
+            "g.countOurs": f"{year['outsideCheck']['oursGwh']:,.1f}",
+            "g.countTheirs": f"{year['outsideCheck']['theirsGwh']:,.1f}",
+            "g.cutLimit": str(year["cutPrice"]["normal"]["noGainAboveBdt"]),
+            "g.cutLimitCareful": str(year["cutPrice"]["careful"]["noGainAboveBdt"]),
+            **{
+                f"g.worth{name}": f"{year['methods'][k]['valueBdt'] / 1e9:.1f}"
+                for name, k in (("Plan", "both"), ("Table", "timetable"), ("Rule", "betterRule"))
+            },
+            **{
+                f"g.unusual{name}": f"{year['unusualDays']['peakCutMw'][k]:,}"
+                for name, k in (("Both", "both"), ("Week", "week"), ("Table", "timetable"))
+            },
+            "g.carefulPayback": f"{year['carefulPlan']['paybackYears']:.0f}",
+            "g.smaller": str(year["plansMadeSmaller"]),
+            "g.octWind": f"{year['months'][9]['windAvoidedGwh']:.0f}",
+            "g.octBoth": f"{year['months'][9]['bothAvoidedGwh']:.0f}",
+        }
+    )
 
 
 def _safe_values(blocks: dict[str, Any]) -> dict[str, str]:

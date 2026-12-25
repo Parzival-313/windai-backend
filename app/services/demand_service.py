@@ -15,6 +15,7 @@ import json
 import logging
 import ssl
 import threading
+import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
 from functools import lru_cache
@@ -42,10 +43,13 @@ FUELS = ("gas", "liquid", "coal", "hydro", "solar", "wind", "nuclear", "imports"
 TRUST_LIMIT = 0.18  # an hour further than this from its expected value waits for a person
 DAY_LIMIT = 0.09  # and a whole day; 1 % of the real days of 2024 and 2025 were further off
 JUMP_LIMIT = 0.09  # and one hour that stands out this much from its neighbours; from 2024-2025
+PAIR_LIMIT = 0.10  # and two hours together, against the hours beside them; from 2024-2025
 EVENING = range(17, 23)  # official peak hours, 5 pm to 11 pm
 LIVE_PAGES = 5
 GENERIC_SEA_CURVE = GenericCurve(rated_kw=6200.0, v_in=3.0, v_rated=10.5, v_out=25.0)  # class g62
 LIVE_KEY, LIVE_TTL, LIVE_RETRY = "demand:live:v2", 3600, 600
+LIVE_WAIT = 12  # seconds
+EVENING_KNOWN = 14  # hours of a day that must be measured before the rest may be guessed
 
 
 @lru_cache
@@ -181,30 +185,45 @@ def forecast(x: DayInput) -> np.ndarray:
     return expect(x.day, x.lags, x.temp_before, x.temp)
 
 
-def data_check(x: DayInput) -> dict[str, Any]:
-    """Can yesterday's meter data be trusted? A false or broken reading stands out from what the
-    model expected, either in one hour or as a shift of the whole day."""
-    if x.before_expected is None:
-        return {"ok": False, "why": "Yesterday's data could not be compared with a forecast"}
-    off = x.before.sum(axis=1) / x.before_expected - 1
+def gaps(off: np.ndarray) -> list[tuple[float, int]]:
+    """How far measured data is from what was expected, as (size, hour): the whole day, one hour,
+    one hour against its neighbours, and two hours together against the hours beside them."""
     level = float(np.median(off))
     hour = int(np.abs(off - level).argmax())
-    worst = float(off[hour] - level)
-    if abs(level) > DAY_LIMIT:
-        return {"ok": False, "why": f"The whole of yesterday is {100 * level:+.0f} % off"}
-    if abs(worst) > TRUST_LIMIT:
-        return {"ok": False, "why": f"{hour:02d}:00 yesterday is {100 * worst:+.0f} % off"}
     # The model's own miss changes slowly from hour to hour; a false reading is a sudden jump.
     around = np.concatenate([off[1:2], off, off[-2:-1]])
     jump = off - (around[:-2] + around[2:]) / 2
     spot = int(np.abs(jump).argmax())
-    if abs(jump[spot]) > JUMP_LIMIT:
-        return {
-            "ok": False,
-            "why": f"{spot:02d}:00 yesterday stands out by {100 * jump[spot]:+.0f} % from the "
-            "hours next to it",
-        }
-    return {"ok": True, "why": f"Largest gap {100 * abs(worst):.0f} %"}
+    # Two false hours in a row hide each other from the jump test, so pairs are compared too.
+    left = np.concatenate([off[2:3], off[:-2]])  # at the ends of the day only one side exists
+    right = np.concatenate([off[2:], off[-3:-2]])
+    step = (off[:-1] + off[1:]) / 2 - (left + right) / 2
+    two = int(np.abs(step).argmax())
+    return [
+        (level, 0), (float(off[hour] - level), hour), (float(jump[spot]), spot),
+        (float(step[two]), two),
+    ]  # fmt: skip
+
+
+def data_check(x: DayInput) -> dict[str, Any]:
+    """Can yesterday's meter data be trusted? A false or broken reading stands out from what the
+    model expected, either in some hours or as a shift of the whole day."""
+    if x.before_expected is None:
+        return {"ok": False, "why": "Yesterday's data could not be compared with a forecast"}
+    found = gaps(x.before.sum(axis=1) / x.before_expected - 1)
+    (level, _), (worst, hour), (jump, spot), (step, two) = found
+    why = {
+        0: f"The whole of yesterday is {100 * level:+.0f} % off",
+        1: f"{hour:02d}:00 yesterday is {100 * worst:+.0f} % off",
+        2: f"{spot:02d}:00 yesterday stands out by {100 * jump:+.0f} % from the hours next to it",
+        3: f"{two:02d}:00 and {two + 1:02d}:00 yesterday stand out by {100 * step:+.0f} % from "
+        "the hours beside them",
+    }
+    for i, limit in enumerate((DAY_LIMIT, TRUST_LIMIT, JUMP_LIMIT, PAIR_LIMIT)):
+        if abs(found[i][0]) > limit:
+            return {"ok": False, "why": why[i]}
+    widest = 100 * float(np.abs(x.before.sum(axis=1) / x.before_expected - 1).max())
+    return {"ok": True, "why": f"Whole day {100 * level:+.0f} %, widest hour {widest:.0f} % off"}
 
 
 @dataclass(frozen=True)
@@ -362,6 +381,9 @@ def build_plan(
         real = x.actual.sum(axis=1)
         out["forecastErrorPct"] = round(float(100 * np.mean(np.abs(expected - real) / real)), 2)
     out["planId"] = plan_id(out)
+    # Not a rule that fails, but the control room must know it: use added in hours with cuts.
+    risky = np.where(x.before[:, SHED] > 0, plan.change, 0.0)
+    out["addedInCutHoursMw"] = round(max(0.0, float(risky.max())))
     # Not signed and not given out until a person has looked at the strange data.
     out["signature"] = None if out["needsPerson"] else sign(out)
     return out
@@ -377,7 +399,15 @@ def _whole(value: Any) -> Any:
 
 
 def _plan_text(plan: dict[str, Any]) -> bytes:
-    apart = ("planId", "signature", "usageSoFar", "readAt")
+    apart = (
+        "planId",
+        "signature",
+        "usageSoFar",
+        "yesterday",
+        "readAt",
+        "addedInCutHoursMw",
+        "filledHours",
+    )
     body = _whole({k: v for k, v in plan.items() if k not in apart})
     return json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
 
@@ -457,11 +487,14 @@ def _rule_of_thumb(
     return change
 
 
-def _timetables(log: Log, sizes: dict[str, float], known: bool) -> dict[int, np.ndarray]:
+def _timetables(
+    log: Log, sizes: dict[str, float], known: bool, careful: bool = False
+) -> dict[int, np.ndarray]:
     """One fixed timetable for each month of 2026, made by the same planner from average days.
 
     `known=False` uses the days of the month before, as a real office could. `known=True` uses
-    the month itself, which nobody can know in advance: the best that a timetable can do."""
+    the month itself, which nobody can know in advance: the best that a timetable can do.
+    `careful` adds nothing in hours with power cuts on more than half of those days."""
     net = log.demand() - log.hours[:, :, SOLAR] - log.hours[:, :, WIND]
     when = [log.start + timedelta(days=i) for i in range(len(net))]
     out = {}
@@ -475,11 +508,26 @@ def _timetables(log: Log, sizes: dict[str, float], known: bool) -> dict[int, np.
         plan = flex.optimise(
             net[ids].mean(axis=0), flex_loads(first, sizes),
             max_added_mw=assumptions()["maxAddedMw"]["value"],
+            blocked=(log.hours[ids][:, :, SHED] > 0).mean(axis=0) > 0.5 if careful else None,
         )  # fmt: skip
         if plan.problems:
             raise RuntimeError(f"unsafe timetable for {first}: {plan.problems}")
         out[month] = plan.change
     return out
+
+
+STOP_GAP, STOP_HOURS = 0.08, 2  # a trial, not used by the planner
+
+
+def _stopped_early(change: np.ndarray, off: np.ndarray) -> tuple[np.ndarray, bool]:
+    """A stop during the day: two hours in a row 8 % away from the forecast, and an hour later the
+    rest of the plan is dropped."""
+    row = 0
+    for h in range(23):
+        row = row + 1 if abs(off[h]) > STOP_GAP else 0
+        if row == STOP_HOURS:
+            return np.where(np.arange(24) >= h + 2, 0.0, change), True
+    return change, False
 
 
 def _other_groups(x: DayInput, expected: np.ndarray) -> dict[str, np.ndarray]:
@@ -571,6 +619,8 @@ def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
     after = _timetables(log, sizes or {}, known=True)
     groups: dict[str, list[tuple[float, float]]] = {}
     real_day = {"higherPeak": 0, "steeper": 0}  # the plan met these rules on the forecast only
+    stopped = {"days": 0, "higherPeak": 0, "steeper": 0}
+    stopped_cut: list[float] = []
     better, share = 0, []  # days on which the plan beats the fixed rule; cut as part of the peak
     for i in range(first, len(log.hours)):
         if not log.complete[i]:
@@ -623,6 +673,14 @@ def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
             groups.setdefault(name, []).append((s["peakCutMw"], s["outageAvoidedMwh"]))
         after_plan = real + ours.change
         real_day["higherPeak"] += bool(after_plan.max() > real.max() + 1)
+        early, was = _stopped_early(ours.change, real / expected - 1)
+        with_stop = real + early
+        stopped["days"] += was
+        stopped["higherPeak"] += bool(with_stop.max() > real.max() + 1)
+        stopped["steeper"] += bool(
+            np.abs(np.diff(with_stop)).max() > np.abs(np.diff(real)).max() + 1
+        )
+        stopped_cut.append(float(real.max() - with_stop.max()))
         real_day["steeper"] += bool(
             np.abs(np.diff(after_plan)).max() > np.abs(np.diff(real)).max() + 1
         )
@@ -667,6 +725,8 @@ def backtest(sizes: dict[str, float] | None = None) -> dict[str, Any]:
             for name, s in totals.items()
         },
         "realDay": real_day,
+        # the same days if a control room stopped a plan when use and forecast part (a trial)
+        "stopDuringDay": stopped | {"peakCutMw": round(float(np.mean(stopped_cut)))},
         "otherGroups": {
             k: {
                 "peakCutMw": round(sum(a for a, _ in v) / n),
@@ -851,8 +911,13 @@ def _live() -> dict[str, Any] | None:
         cached = store.get(LIVE_KEY)
         if cached:
             return json.loads(cached) or None
-        # One reader at a time; the others use the saved log for a moment.
+        # One reader at a time; the others wait for what it finds.
         if not store.set(LIVE_KEY + ":lock", "1", nx=True, ex=60):
+            for _ in range(LIVE_WAIT * 4):
+                time.sleep(0.25)
+                cached = store.get(LIVE_KEY)
+                if cached:
+                    return json.loads(cached) or None
             return None
     except redis.RedisError:
         return None  # without a cache every visitor would load the operator's site
@@ -881,19 +946,74 @@ def _complete(day: list[Any] | None) -> np.ndarray | None:
     return np.column_stack([np.interp(range(24), have, table[:, c]) for c in range(9)])
 
 
+def live_log() -> dict[str, Any] | None:
+    return _live()
+
+
+def whole_day(day: list[Any] | None) -> np.ndarray | None:
+    return _complete(day)
+
+
+def measured_day(day: date, live: dict[str, Any]) -> np.ndarray | None:
+    """24 x 9 as measured: from the live page, else from the saved log. None = a gap."""
+    hours, log = _complete(live["days"].get(day.isoformat())), saved_log()
+    if hours is None and log.start <= day <= log.last and log.complete[log.index(day)]:
+        hours = log.hours[log.index(day)]
+    return hours
+
+
+def evening_input(
+    today: date, hours: list[Any], tomorrow: date, live: dict[str, Any]
+) -> DayInput | None:
+    """What is known before `today` is over: its open hours are the model's guess. None = a gap."""
+    before = []
+    for back in range(7, 0, -1):
+        day = measured_day(today - timedelta(days=back), live)
+        if day is None:
+            return None
+        before.append(day)
+    found = [live["temperature"].get((tomorrow - timedelta(days=k)).isoformat()) for k in (2, 1, 0)]
+    if any(t is None for t in found):
+        return None
+    temps, lags = [np.array(t) for t in found], np.array([b.sum(axis=1) for b in before])
+    guess = expect(today, lags, temps[0], temps[1])
+    recent = [h for h, v in enumerate(hours) if v is not None][-4:]
+    level = sum(sum(hours[h]) for h in recent) / float(guess[recent].sum())
+    # An open hour keeps the mix of power plants of the day before and gets the expected total.
+    full = np.array(
+        [
+            hours[h] if hours[h] is not None else before[-1][h] * guess[h] * level / lags[-1][h]
+            for h in range(24)
+        ],
+        float,
+    )
+    sea = (live.get("sea") or {}).get(tomorrow.isoformat())
+    return DayInput(
+        tomorrow, np.vstack([lags[1:], full.sum(axis=1)]), full, temps[1], temps[2], None, guess,
+        None, None if sea is None else np.array(sea),
+    )  # fmt: skip
+
+
+def open_hours(day: date, live: dict[str, Any]) -> int:
+    """Hours of that day that the operator has not published yet. Its log runs a few hours late."""
+    if measured_day(day, live) is not None:
+        return 0
+    return sum(v is None for v in live["days"].get(day.isoformat()) or [None] * 24)
+
+
 def today_input() -> tuple[DayInput, str] | None:
     """Everything needed to plan today, and when the grid log was read. None = not available."""
     live = _live()
     if live is None:
         return None
     today = datetime.now(DHAKA).date()
-    log = saved_log()
+    last = today - timedelta(days=1)
+    if 0 < open_hours(last, live) <= 24 - EVENING_KNOWN:  # shortly after midnight
+        early = evening_input(last, live["days"][last.isoformat()], today, live)
+        return None if early is None else (early, live["readAt"])
     days_before = []
     for back in range(8, 0, -1):
-        day = today - timedelta(days=back)
-        hours = _complete(live["days"].get(day.isoformat()))
-        if hours is None and log.start <= day <= log.last and log.complete[log.index(day)]:
-            hours = log.hours[log.index(day)]
+        hours = measured_day(today - timedelta(days=back), live)
         if hours is None and back < 8:
             return None
         days_before.append(hours)
@@ -933,7 +1053,17 @@ def today_plan(
     out = build_plan(x, sizes, wind_mw, limits, data_checked)
     live = _live()
     hours = (live or {}).get("days", {}).get(x.day.isoformat())
+    out["openHours"] = 0 if live is None else open_hours(x.day - timedelta(days=1), live)
     if hours:  # what has been measured so far today, to compare with the forecast
         out["usageSoFar"] = [None if h is None else round(sum(h)) for h in hours]
+    known = (live or {}).get("days", {}).get((x.day - timedelta(days=1)).isoformat())
+    if known:  # yesterday as measured, for the hours before today's first reading
+        out["yesterday"] = [None if h is None else round(sum(h)) for h in known]
+    week = [(x.day - timedelta(days=k)).isoformat() for k in range(1, 8)]
+    days = (live or {}).get("days", {})
+    # single hours that the operator left out in a finished day; a straight line stands there
+    out["filledHours"] = sum(
+        v is None for k in week if _complete(days.get(k)) is not None for v in days[k]
+    )
     out["readAt"] = read_at
     return out

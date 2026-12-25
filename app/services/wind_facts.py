@@ -25,6 +25,7 @@ from app.schemas.site_design import SuggestIn, TryIn, TryPlantIn
 from app.services import (
     advisor_insight,
     atlas_service,
+    demand_service,
     financial_service,
     ml_service,
     resource_service,
@@ -130,6 +131,7 @@ def study_area() -> dict[str, Any]:
     for farms in (1, 10, 20, 50, 100):
         cells = a["order"][:farms]
         gwh = sum(a["block_mw"] * HOURS_PER_YEAR / 1000 * a["cf_pct"][i] / 100 for i in cells)
+        gwh *= demand_service.sea_share()  # the same losses as in the planner
         plan.append({"gw": farms * a["block_mw"] / 1000, "gwh": round(gwh)})
     return {
         "cells": len(names),

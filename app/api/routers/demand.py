@@ -14,7 +14,13 @@ from app.api.deps import AdminUser, DbSession
 from app.core.errors import ConflictError
 from app.core.rate_limit import limiter
 from app.schemas.demand import DecisionIn, MeterIn, PlanIn
-from app.services import decision_service, demand_proof, demand_service, meter_service
+from app.services import (
+    decision_service,
+    demand_proof,
+    demand_service,
+    meter_service,
+    sealed_service,
+)
 
 router = APIRouter(prefix="/demand", tags=["demand response"])
 
@@ -43,6 +49,12 @@ def backtest() -> dict[str, Any]:
 )
 def wind_backtest() -> dict[str, Any]:
     return demand_proof.saved()
+
+
+@router.get("/sealed", summary="Forecasts written before the day, marked by the grid log (no auth)")
+@limiter.limit("120/minute")
+def sealed(request: Request) -> dict[str, Any]:
+    return sealed_service.record()
 
 
 @router.get("/meter/test", summary="How the site forecast did on meters it never saw (no auth)")

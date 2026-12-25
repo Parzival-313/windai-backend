@@ -197,7 +197,7 @@ def test_one_false_hour_is_noticed_although_the_day_looks_normal():
     caught = p.saved()["dataCheck"]
     assert caught["caughtPct"]["oneHour15"] >= 99 and caught["daysHeld"] < 25
     assert min(caught["caughtPct"][k] for k in ("wholeDay15", "wholeDayLow15")) > 95
-    assert caught["caughtPct"]["twoHours15"] < 60  # published: two false hours are harder to see
+    assert caught["caughtPct"]["twoHours15"] > 95  # two false hours no longer hide each other
 
 
 def test_the_careful_plan_adds_nothing_where_power_was_cut_the_day_before():
@@ -338,3 +338,85 @@ def test_an_old_plan_is_no_longer_valid():
     assert plan["validUntil"] == "2026-09-24T00:00:00+06:00"
     assert not d.is_expired(plan, datetime(2026, 9, 23, 17, tzinfo=UTC))
     assert d.is_expired(plan, datetime(2026, 9, 23, 18, tzinfo=UTC)) and d.is_expired({})
+
+
+def test_two_false_hours_are_noticed_at_every_place_of_the_day():
+    x = d.saved_day(date(2026, 9, 23))
+    assert d.data_check(x)["ok"]
+    held = [d.data_check(p._altered(x, slice(h, h + 2), 1.2)) for h in range(23)]
+    assert not any(h["ok"] for h in held)
+
+
+def test_the_ai_guards_better_than_simple_ways_at_the_same_rate_of_false_alarms(year):
+    ways = year["guard"]["ways"]
+    simple = [ways[k] for k in ("week", "yesterday", "formulaStrict")]
+    # else the comparison would not be fair; the strict formula may even give more
+    assert all(-5 <= w["falseAlarms"] - ways["ai"]["falseAlarms"] <= 6 for w in simple)
+    for change in ("wholeDay15", "wholeDayLow15"):
+        assert ways["ai"][change] > 90
+        assert max(w[change] for w in simple) < ways["ai"][change] - 10
+    assert ways["ai"]["falseAlarms"] == year["dataCheck"]["daysHeld"]
+
+
+def test_zones_two_sources_agree_and_less_is_left_when_zones_cannot_help_each_other(year):
+    z, ended = year["zones"], year["zones"]["eveningCutsEndedPct"]
+    assert z["sameAsLog"] > 0.95 and len(z["zones"]) == 9
+    assert ended["even"] < ended["worstFirst"] < ended["free"]
+    for key in ("demandSharePct", "cutSharePct"):
+        assert sum(v[key] for v in z["zones"]) == pytest.approx(100, abs=0.5)
+
+
+def test_where_to_start_follows_the_cuts_but_keeps_a_ceiling():
+    share = np.array([0.5, 0.3, 0.2])
+    np.testing.assert_allclose(p._where_to_start(np.zeros(3), share), share)
+    chosen = p._where_to_start(np.array([0.0, 1.0, 9.0]), share)
+    assert chosen.sum() == pytest.approx(1) and (chosen <= p.ZONE_MOST * share + 1e-9).all()
+    assert chosen[2] == pytest.approx(0.4)
+
+
+def test_the_timetable_brings_most_of_the_value(year):
+    worth = year["timetableWorth"]
+    assert worth["bdtPerYear"] > 0 and worth["ofDailyPlanPct"] <= 100
+
+
+def test_a_timetable_cannot_be_as_careful_as_a_daily_plan(year):
+    m, strict = year["methods"], year["noSpareOilGwh"]
+    assert strict["timetable"] < strict["carefulTable"] < strict["careful"] <= strict["wind"]
+    assert m["carefulTable"]["peakCutMw"] < m["timetable"]["peakCutMw"]
+    assert m["timetable"]["peakCutMw"] < m["mix"]["peakCutMw"] < m["both"]["peakCutMw"]
+    assert 0 < year["timetableWorth"]["mixDays"] < year["days"] / 2
+    # The page says that a daily plan does not pay on top of a timetable.
+    adds = year["timetableWorth"]["dailyPlanAddsBdtPerYear"]
+    assert 0 < adds < year["economics"]["moveRunBdtPerYear"]
+
+
+def test_small_false_days_pass_but_do_little_harm(year):
+    rows = year["falseDays"]
+    assert len(rows) == 8 and min(r["noticedPct"] for r in rows) < 10  # published, not hidden
+    assert all(r["worsePeakDays"] <= 2 and r["peakCutMw"] > 600 for r in rows)
+
+
+def test_a_plain_formula_is_a_fair_rival_but_plans_less_well(year):
+    rival = year["plainFormula"]
+    assert rival["missPct"] < year["unusualDays"]["yesterdayMissPct"]  # a real rival, no straw man
+    assert rival["peakCutMw"] < year["methods"]["both"]["peakCutMw"]
+
+
+def test_a_stop_during_the_day_drops_only_what_comes_later():
+    change, off = np.arange(24.0), np.zeros(24)
+    same, was = d._stopped_early(change, off)
+    assert not was and (same == change).all()
+    off[5:7] = -0.09  # two hours in a row, seen at 7 am, dropped from 8 am
+    kept, was = d._stopped_early(change, off)
+    assert was and (kept[:8] == change[:8]).all() and not kept[8:].any()
+
+
+def test_slow_drift_is_measured_with_a_forecast_made_from_the_false_days(year):
+    by = {(r["kind"], r["falseByPct"]): r["noticedPct"] for r in year["falseDays"]}
+    assert by["slow", 10] < by["day", 10] / 2 and by["slow", -10] < 10  # hard to see, and we say so
+
+
+def test_the_data_check_names_the_whole_day_and_the_widest_hour():
+    x = d.saved_day(date(2026, 8, 30))
+    widest = 100 * abs(x.before.sum(axis=1) / x.before_expected - 1).max()
+    assert f"widest hour {widest:.0f} %" in d.data_check(x)["why"]

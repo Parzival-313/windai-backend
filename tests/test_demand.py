@@ -219,7 +219,7 @@ def test_a_row_that_does_not_add_up_is_dropped():
     assert d.parse_page("<tr><td>rubbish</td></tr>") == {}
 
 
-def _fake_live(monkeypatch, missing=()):
+def _fake_live(monkeypatch, missing=(), open_from=24):
     now = datetime.now(d.DHAKA).date()
     log = d.saved_log()
     from datetime import timedelta
@@ -229,7 +229,10 @@ def _fake_live(monkeypatch, missing=()):
         for b in range(1, 8)
         if b not in missing
     }
-    temps = {(now - timedelta(days=b)).isoformat(): [22.0] * 24 for b in range(2)}
+    last = (now - timedelta(days=1)).isoformat()
+    if last in days:
+        days[last] = days[last][:open_from] + [None] * (24 - open_from)
+    temps = {(now - timedelta(days=b)).isoformat(): [22.0] * 24 for b in range(3)}
     live = {"readAt": datetime.now(UTC).isoformat(), "days": days, "temperature": temps}
     monkeypatch.setattr(d, "_live", lambda: live)
 
@@ -241,10 +244,44 @@ def test_plans_today_from_live_data(client, monkeypatch):
     assert r.json()["isReplay"] is False and r.json()["usage"] is None
 
 
+def test_just_after_midnight_the_ai_fills_in_the_hours_not_published_yet(client, monkeypatch):
+    _fake_live(monkeypatch, open_from=20)
+    monkeypatch.setattr(d, "measured_day", _measured_or_saved)
+    r = client.post("/api/v1/demand/plan", json={})
+    assert r.status_code == 200, r.text
+    assert r.json()["openHours"] == 4
+    _fake_live(monkeypatch, open_from=9)  # too little is known: no plan
+    assert client.post("/api/v1/demand/plan", json={}).status_code == 503
+
+
+def _measured_or_saved(day, live):
+    """Eight days are needed, the fake page has seven: the oldest one is an average day."""
+    rows = live["days"].get(day.isoformat())
+    return d.whole_day(rows) if rows else d.saved_log().hours[-9]
+
+
 def test_without_live_data_it_says_so(client, monkeypatch):
     monkeypatch.setattr(d, "_live", lambda: None)
     r = client.post("/api/v1/demand/plan", json={})
     assert (r.status_code, r.json()["error"]["code"]) == (503, "LIVE_LOG_UNAVAILABLE")
+
+
+def test_a_second_visitor_waits_for_the_first_reading(monkeypatch):
+    class Store:
+        asked = 0
+
+        def get(self, key):
+            self.asked += 1
+            return b'{"readAt": "x"}' if self.asked > 3 else None
+
+        def set(self, *args, **kwargs):
+            return None  # somebody else is reading right now
+
+    monkeypatch.setattr(d.redis.Redis, "from_url", lambda *a, **k: Store())
+    monkeypatch.setattr(d.time, "sleep", lambda s: None)
+    assert d._live() == {"readAt": "x"}
+    monkeypatch.setattr(Store, "get", lambda self, key: None)
+    assert d._live() is None  # it does not wait for ever
 
 
 # --- routes --------------------------------------------------------------------------

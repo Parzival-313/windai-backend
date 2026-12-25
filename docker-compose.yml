@@ -76,7 +76,8 @@ services:
 
   worker:
     <<: *app
-    command: celery -A app.worker.celery_app worker --loglevel=INFO --concurrency=1
+    # -B: also the clock that seals tomorrow's demand forecast each evening
+    command: celery -A app.worker.celery_app worker --loglevel=INFO --concurrency=1 -B --schedule /tmp/beat
     # The worker starts even if the API is down; it only needs db + redis.
 
   # Optional, local development only (production uses Neo4j Aura). Start with:

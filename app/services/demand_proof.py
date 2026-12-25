@@ -10,7 +10,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
@@ -21,6 +21,7 @@ from app.physics import flex
 from app.services import demand_service as d
 
 WIND_MW = 1000.0
+MIX_FROM = 0.05  # the mix sends a new plan if the AI expects this much more or less than last week
 DRILL_DAY = date(2026, 8, 30)
 FILE = d.DATA / "demand_wind_backtest.json"
 KEYS = ("outageAvoidedMwh", "oilAvoidedMwh", "fuelSavedBdt", "co2AvoidedT", "gasAddedMwh")
@@ -110,6 +111,81 @@ def _data_check_test(days: list[d.DayInput]) -> dict[str, Any]:
     }
 
 
+# The same check with a simple expectation instead of the AI's. As for the AI, each limit is the
+# gap that 99 % of the real days of 2024 and 2025 stayed under: day, hour, jump, pair.
+SIMPLE_LIMITS = {
+    "week": (0.233, 0.236, 0.100, 0.102),
+    "yesterday": (0.170, 0.410, 0.141, 0.140),
+}
+
+
+@lru_cache
+def _formula() -> dict[str, Any]:
+    return json.loads((d.DATA / "guard_formula.json").read_text(encoding="utf-8"))
+
+
+def _plain_formula(day: date, lags: np.ndarray, warmer: float) -> np.ndarray:
+    """The strongest rival without AI: a straight line from yesterday, the same day last week, the
+    change of temperature and the weekday. Fitted on the same two years as the AI."""
+    level, weekday = float(lags.mean()), np.eye(7)[day.weekday()]
+    w = np.array(_formula()["weights"])
+    return level * (
+        w[:, 0] * lags[-1] / level + w[:, 1] * lags[0] / level + w[:, 2] * warmer / 10
+        + w[:, 3:] @ weekday
+    )  # fmt: skip
+
+
+def _guard(days: list[d.DayInput]) -> dict[str, Any]:
+    """Is the AI needed to notice false data? Same false days, same rate of false alarms."""
+    log = d.saved_log()
+    limits = {"ai": (d.DAY_LIMIT, d.TRUST_LIMIT, d.JUMP_LIMIT, d.PAIR_LIMIT)} | SIMPLE_LIMITS
+    limits["formula"] = tuple(_formula()["limits"])
+    changes = {"wholeDay15": (24, 1.15), "wholeDayLow15": (24, 0.85), "twoHours15": (2, 1.15)}
+    pairs: dict[str, list[tuple[np.ndarray, np.ndarray]]] = {name: [] for name in limits}
+    for x in days:
+        i = log.index(x.day) - 1  # the day whose data is checked
+        if x.before_expected is None or i < 7:
+            continue
+        guesses = {
+            "ai": x.before_expected,
+            "week": log.demand()[i - 7 : i].mean(axis=0),
+            "yesterday": log.demand()[i - 1],
+            "formula": _plain_formula(
+                log.start + timedelta(days=i),
+                log.demand()[i - 7 : i],
+                float(log.temperature[i].mean() - log.temperature[i - 1].mean()),
+            ),
+        }
+        for name, guess in guesses.items():
+            pairs[name].append((log.demand()[i], guess))
+
+    def noticed(real: np.ndarray, guess: np.ndarray, most: tuple[float, ...]) -> bool:
+        sizes = d.gaps(real / guess - 1)
+        return any(abs(v) > m for (v, _), m in zip(sizes, most, strict=True))
+
+    def score(name: str, most: tuple[float, ...]) -> dict[str, Any]:
+        clean = [p for p in pairs[name] if not noticed(*p, most)]
+        row: dict[str, Any] = {"falseAlarms": len(pairs[name]) - len(clean)}
+        for change, (hours, factor) in changes.items():
+            hits = 0
+            for k, (real, guess) in enumerate(clean):
+                false, start = real.copy(), 7 * k % (25 - hours)
+                false[start : start + hours] *= factor
+                hits += noticed(false, guess, most)
+            row[change] = round(100 * hits / len(clean))
+        return row
+
+    out = {name: score(name, most) for name, most in limits.items()}
+    # In favour of the formula: stricter limits, until it gives as many false alarms as the AI.
+    # They are chosen with the year known, which nobody could do in real life.
+    for cut in np.arange(1, 0.5, -0.01):
+        row = score("formula", tuple(m * cut for m in limits["formula"]))
+        if row["falseAlarms"] >= out["ai"]["falseAlarms"]:
+            out["formulaStrict"] = row
+            break
+    return {"days": len(pairs["ai"]), "ways": out}
+
+
 def _yearly(cost: float, interest: float, years: int) -> float:
     return cost * interest / (1 - (1 + interest) ** -years)
 
@@ -123,6 +199,8 @@ def _economics(both: dict[str, Any], wind: dict[str, Any], move: dict[str, Any],
     build = WIND_MW * 1000 * w["buildUsdPerKw"]["value"] * rate
     keep = build * w["runPctOfBuild"]["value"] / 100
     extra = (both["valueBdt"] - wind["valueBdt"]) * year
+    gas = a["fuel"]["importedGasBdtPerKwh"]["value"] - a["fuel"]["gasBdtPerKwh"]["value"]
+    dear = (both["gasAddedGwh"] - wind["gasAddedGwh"]) * 1e6 * year * gas
     managed = _yearly(setup, b["interestPct"] / 100, b["programmeYears"]) + run
     fee, own = b["feeBdtPerKwYear"], b["variableBdtPerKwYear"]
     usd100 = 100e6 * rate
@@ -142,6 +220,8 @@ def _economics(both: dict[str, Any], wind: dict[str, Any], move: dict[str, Any],
         "moveRunBdtPerYear": round(run),
         "moveExtraValueBdtPerYear": round(extra),
         "movePaybackYears": payback(setup, extra, run),
+        # If all the gas had to be imported at today's price
+        "movePaybackDearGasYears": payback(setup, extra - dear, run),
         "bothPaybackYears": payback(build + setup, both["valueBdt"] * year, keep + run),
         "bothValueBdtPerYear": round(both["valueBdt"] * year),
         # What one managed kW costs the country in a year, everything included
@@ -169,13 +249,14 @@ def _economics(both: dict[str, Any], wind: dict[str, Any], move: dict[str, Any],
 CAREFUL = d.Limits(careful=True)
 
 
-def _known_at_eight(x: d.DayInput) -> d.DayInput:
+def _known_at_eight(x: d.DayInput, known: int = 20) -> d.DayInput:
     """What an office knows at 8 pm: the last four hours of the day are still the model's guess."""
     if x.before_expected is None:
         return x
     lags = x.lags.copy()
-    level = lags[-1, 16:20].sum() / x.before_expected[16:20].sum()  # how the evening began
-    lags[-1, 20:] = level * x.before_expected[20:]
+    last = slice(known - 4, known)
+    level = lags[-1, last].sum() / x.before_expected[last].sum()  # how the evening began
+    lags[-1, known:] = level * x.before_expected[known:]
     return replace(x, lags=lags)
 
 
@@ -186,6 +267,7 @@ def _unusual_days(t: np.ndarray) -> dict[str, Any]:
         "days": len(top),
         "missPct": round(float(top[:, 1].mean()), 1),
         "weekMissPct": round(float(top[:, 2].mean()), 1),
+        "formulaMissPct": round(float(top[:, -1].mean()), 1),
         "yesterdayMissPct": round(float(top[:, 3].mean()), 1),  # these days are chosen against the
         # last week, so "same as yesterday" is the fairer rival
         "peakCutMw": {k: round(float(top[:, 4 + i].mean())) for i, k in enumerate(UNUSUAL_WAYS)},
@@ -243,6 +325,82 @@ def _cut_price(methods: dict[str, Any], strict: dict[str, float], n: int) -> dic
     return out
 
 
+def _timetable_worth(methods: dict[str, Any], n: int) -> dict[str, Any]:
+    """The cheap first step: one timetable a month, no new meters. We know no price for it, so
+    this says what it would bring, and how much a year it may cost before the gain is gone."""
+    year = 365 / n
+
+    def adds(key: str) -> float:
+        return (methods[key]["valueBdt"] - methods["wind"]["valueBdt"]) * year
+
+    return {
+        "bdtPerYear": round(adds("timetable")),
+        "ofDailyPlanPct": round(100 * adds("timetable") / adds("both")),
+        "peakCutMw": methods["timetable"]["peakCutMw"] - methods["wind"]["peakCutMw"],
+        "dailyPlanAddsBdtPerYear": round(adds("both") - adds("timetable")),
+    }
+
+
+def _false_days(days: list[d.DayInput]) -> list[dict[str, Any]]:
+    """Whole false days of several sizes: how many are noticed, and what the others would do."""
+
+    def slow(x: d.DayInput, top: float) -> d.DayInput:
+        rise = 1 + top * np.arange(1, 8) / 7  # a little more false on each of the last 7 days
+        return replace(x, lags=x.lags * rise[:, None], before=x.before * rise[-1])
+
+    def noticed_on_the_way(x: d.DayInput, top: float) -> bool:
+        """The check runs every morning, and its forecast comes from the false days before."""
+        log = d.saved_log()
+        i = log.index(x.day)
+        use = log.demand()[i - 14 : i] * np.r_[np.ones(7), 1 + top * np.arange(1, 8) / 7][:, None]
+        for k in range(7, 14):
+            at = i - 14 + k
+            guess = d.expect(
+                log.start + timedelta(days=at), use[k - 7 : k], *log.temperature[at - 1 : at + 1]
+            )
+            limits = (d.DAY_LIMIT, d.TRUST_LIMIT, d.JUMP_LIMIT, d.PAIR_LIMIT)
+            found = zip(d.gaps(use[k] / guess - 1), limits, strict=True)
+            if any(abs(size) > most for (size, _), most in found):
+                return True
+        return False
+
+    def day(x: d.DayInput, by: float) -> d.DayInput:
+        lags = x.lags.copy()
+        lags[-1] *= 1 + by
+        return replace(x, lags=lags, before=x.before * (1 + by))
+
+    out = []
+    for kind, change, by in (
+        *(("day", day, v) for v in (0.05, -0.05, 0.1, -0.1, 0.15, -0.15)),
+        *(("slow", slow, v) for v in (0.1, -0.1)),
+    ):
+        passed, cut = 0, []
+        if kind == "slow":  # weeks without a false alarm, else that alarm would be counted
+            first = d.saved_log().start + timedelta(days=14)
+            clean = [x for x in days if x.day >= first and not noticed_on_the_way(x, 0)]
+        else:
+            clean = [x for x in days if d.data_check(x)["ok"]]
+        for x in clean:
+            false = change(x, by)
+            if noticed_on_the_way(x, by) if kind == "slow" else not d.data_check(false)["ok"]:
+                continue
+            passed += 1
+            plan = d._plan(false, d.forecast(false), {}, WIND_MW).change - WIND_MW * x.sea_real  # type: ignore[operator]
+            use = x.actual.sum(axis=1)  # type: ignore[union-attr]
+            cut.append(float(use.max() - (use + plan).max()))
+        out.append(
+            {
+                "kind": kind,
+                "falseByPct": round(100 * by),
+                "noticedPct": round(100 * (1 - passed / len(clean))),
+                "peakCutMw": round(float(np.mean(cut))) if cut else None,
+                "worsePeakDays": sum(v < -1 for v in cut),
+                "daysNotNoticed": passed,
+            }
+        )
+    return out
+
+
 CUT_PRICES = (70, 227)  # taka for one unit cut off: an estimate of 2010, and RAPID's of 2026
 
 
@@ -254,15 +412,92 @@ def _outside_check() -> dict[str, float]:
     return {"oursGwh": round(ours, 1), "theirsGwh": theirs["value"]}
 
 
+@lru_cache
+def zone_log() -> dict[str, Any]:
+    return json.loads((d.DATA / "grid_zones.json").read_text(encoding="utf-8"))
+
+
+ZONE_HOUR = 21  # the zone table has one value a day; it fits the national log at 9 pm
+ZONE_MOST = 2.0  # one zone may hold at most this many times its share of all flexible users
+
+
+def _where_to_start(cuts: np.ndarray, share: np.ndarray) -> np.ndarray:
+    """Shares of the flexible users per zone: more where cuts were worst lately, with a ceiling."""
+    if cuts.sum() <= 0:
+        return share
+    out, left = np.zeros(len(share)), 1.0
+    for _ in range(len(share)):
+        room = ZONE_MOST * share - out
+        want = np.where(room > 1e-9, cuts, 0.0)
+        if left < 1e-9 or want.sum() <= 0:
+            break
+        out += np.minimum(left * want / want.sum(), room)
+        left = 1 - float(out.sum())
+    return out + share * max(left, 0.0)
+
+
+def _zones() -> dict[str, Any]:
+    """Our plan knows national totals only. What is left of it if no zone could help another?
+
+    Moved use alone, at 9 pm, on every day with cuts. `free`: power can go anywhere. `even`: it
+    stays in its zone, users spread like demand. `worstFirst`: the same, but users are signed up
+    where the cuts of the last four weeks were worst."""
+    raw, log = zone_log(), d.saved_log()
+    table = {date.fromisoformat(k): np.array(v, float) for k, v in raw["days"].items()}
+    when = sorted(table)
+    use, cut = (np.array([table[k][i] for k in when]) for i in (0, 1))
+    national = np.array([log.hours[log.index(k), ZONE_HOUR, d.SHED] for k in when])
+    ended, total, days = dict.fromkeys(("free", "even", "worstFirst"), 0.0), 0.0, 0
+    for j, day in enumerate(when):
+        if j < 20 or cut[j].sum() <= 0 or not log.complete[log.index(day)]:
+            continue
+        x = d.saved_day(day)
+        less = max(-float(d._plan(x, d.forecast(x), {}, 0.0).change[ZONE_HOUR]), 0.0)
+        past = slice(max(0, j - 28), j)
+        share = use[past].sum(axis=0) / use[past].sum()
+        chosen = _where_to_start(cut[past].sum(axis=0), share)
+        ended["free"] += min(less, float(cut[j].sum()))
+        ended["even"] += float(np.minimum(less * share, cut[j]).sum())
+        ended["worstFirst"] += float(np.minimum(less * chosen, cut[j]).sum())
+        total, days = total + float(cut[j].sum()), days + 1
+    own = 100 * cut.sum(axis=0) / use.sum(axis=0)
+    return {
+        "from": when[0].isoformat(),
+        "to": when[-1].isoformat(),
+        "days": len(when),
+        "cutDays": days,
+        "sameAsLog": round(float(np.corrcoef(cut.sum(axis=1), national)[0, 1]), 2),
+        "zones": [
+            {
+                "name": name,
+                "demandSharePct": round(float(100 * use[:, i].sum() / use.sum()), 1),
+                "cutSharePct": round(float(100 * cut[:, i].sum() / cut.sum()), 1),
+                "cutOfOwnPct": round(float(own[i]), 1),
+            }
+            for i, name in enumerate(raw["zones"])
+        ],
+        "eveningCutsEndedPct": {k: round(100 * v / total, 1) for k, v in ended.items()},
+        "leftPct": {k: round(100 * ended[k] / ended["free"]) for k in ("even", "worstFirst")},
+    }
+
+
 def compute() -> dict[str, Any]:
     names = ("move", "wind", "both", "rule", "half", "quarter", "late")
     names += ("timetable", "week", "yesterday", "careful", "early", "betterRule")
+    names += ("carefulTable", "mix", "formula")
+    formula_miss: list[float] = []
+    idle = 0  # days on which the careful plan moves nothing
     timetables = d._timetables(d.saved_log(), {}, known=False)
+    careful_tables = d._timetables(d.saved_log(), {}, known=False, careful=True)
+    messages = 0  # days on which the mix sends a new plan
     strict = dict.fromkeys(
-        ("move", "wind", "both", "rule", "timetable", "week", "careful", "betterRule"), 0.0
+        ("move", "wind", "both", "rule", "timetable", "week", "careful", "betterRule")
+        + ("carefulTable", "mix"),
+        0.0,
     )
     unusual: list[list[float]] = []  # how special the AI expects the day to be, and what it gained
     early_miss, normal_miss = [], []
+    sealed_miss: list[float] = []  # a forecast made as early as the first sealed one
     top = dict.fromkeys(("before", "wind", "both"), 0.0)  # the one highest hour of the year
     rows: dict[str, list[list[float]]] = {k: [] for k in names}
     months = [[0.0, 0.0, 0.0, 0.0, 0.0] for _ in range(12)]
@@ -276,6 +511,9 @@ def compute() -> dict[str, Any]:
         if alone.problems or plan.problems:
             raise RuntimeError(f"unsafe plan on {x.day}: {alone.problems + plan.problems}")
         at_eight = d.forecast(_known_at_eight(x))
+        plain = _plain_formula(x.day, x.lags, float(x.temp.mean() - x.temp_before.mean()))
+        special = abs(float(expected.mean() / x.lags.mean()) - 1) > MIX_FROM
+        messages += special
         checked += 1
         limited += plan.share_used < 1
         moved += float(np.maximum(-alone.change, 0).sum())
@@ -295,9 +533,17 @@ def compute() -> dict[str, Any]:
             # adds nothing in the hours in which power was cut the day before
             "careful": d._plan(x, expected, {}, WIND_MW, CAREFUL).change - blown,
             "early": d._plan(x, at_eight, {}, WIND_MW).change - blown,
+            "formula": d._plan(x, plain, {}, WIND_MW).change - blown,
+            "carefulTable": careful_tables[x.day.month] - blown,
+            # the timetable on normal days, a new plan when the AI expects an unusual one
+            "mix": (plan.change if special else timetables[x.day.month]) - blown,
         }
         real = x.actual.sum(axis=1)
+        formula_miss.append(100 * float(np.mean(np.abs(plain - real) / real)))
+        idle += bool(np.abs(changes["careful"] + blown).max() < 1)
         early_miss.append(100 * float(np.mean(np.abs(at_eight - real) / real)))
+        at_five = d.forecast(_known_at_eight(x, 15))
+        sealed_miss.append(100 * float(np.mean(np.abs(at_five - real) / real)))
         normal_miss.append(100 * float(np.mean(np.abs(expected - real) / real)))
         top["before"] = max(top["before"], float(real.max()))
         for k in ("wind", "both"):
@@ -314,6 +560,7 @@ def compute() -> dict[str, Any]:
                 100 * float(np.mean(np.abs(week - real) / real)),
                 100 * float(np.mean(np.abs(x.lags[-1] - real) / real)),
                 *(rows[k][-1][6] for k in UNUSUAL_WAYS),
+                formula_miss[-1],
             ]
         )
         m = months[x.day.month - 1]
@@ -341,13 +588,22 @@ def compute() -> dict[str, Any]:
         "highestHourMw": {k: round(v) for k, v in top.items()},
         "madeAtEight": {
             "missPct": round(float(np.mean(early_miss)), 1),
+            "missPctAtFive": round(float(np.mean(sealed_miss)), 1),  # 15 hours known
             "missPctAtMidnight": round(float(np.mean(normal_miss)), 1),
         },
         "unusualDays": _unusual_days(np.array(unusual)),
-        "carefulPlan": _careful_plan(methods, n),
+        "carefulPlan": _careful_plan(methods, n) | {"idleDays": idle},
+        "plainFormula": {
+            "missPct": round(float(np.mean(formula_miss)), 1),
+            "peakCutMw": methods["formula"]["peakCutMw"],
+        },
         "cutPrice": _cut_price(methods, strict, n),
         "outsideCheck": _outside_check(),
+        "zones": _zones(),
+        "timetableWorth": _timetable_worth(methods, n) | {"mixDays": messages},
+        "falseDays": _false_days(days),
         "dataCheck": _data_check_test(days),
+        "guard": _guard(days),
         "drillsAllYear": _drills_all_year(days),
         "months": [
             {
