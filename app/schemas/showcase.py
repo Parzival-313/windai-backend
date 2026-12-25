@@ -48,7 +48,7 @@ class ShowcaseDoc(CamelModel):
     title: str = Field(min_length=1, max_length=80)
     tagline: str = Field(default="", max_length=200)
     team_name: str = Field(default="", max_length=80)
-    sections: list[Section] = Field(max_length=80)
+    sections: list[Section] = Field(max_length=100)
     team: list[Member] = Field(default_factory=list, max_length=30)
 
     @model_validator(mode="after")

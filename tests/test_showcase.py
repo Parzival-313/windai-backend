@@ -331,7 +331,7 @@ def test_built_in_page_is_complete(client, auth_headers):
     pitch = [s["id"] for s in page["doc"]["sections"] if s["part"] == "pitch"]
     assert set(pitch) == {
         "background", "problem", "barriers", "solution",
-        "why-now", "demo", "market", "business-model", "traction",
+        "why-now", "demo", "planner", "market", "business-model", "traction",
         "competition", "advantage", "go-to-market", "team", "vision",
         "thanks",
     }  # fmt: skip
@@ -351,18 +351,22 @@ def test_numbers_follow_the_application(client, auth_headers, monkeypatch):
     assert after["counts"]["sites"] == before["counts"]["sites"] + 1
     assert after["values"]["live.sites"] == str(after["counts"]["sites"])
     paths = client.get("/openapi.json").json()["paths"]
-    ours = [m for path, m in paths.items() if not path.startswith(showcase_live.NOT_OURS)]
-    assert after["api"]["count"] == sum(map(len, ours)) < sum(map(len, paths.values()))
+    assert after["api"]["count"] == sum(map(len, paths.values()))
 
 
 def test_the_page_does_not_claim_to_run_the_grid(client, auth_headers):
-    """Aeolus AI is a pre-feasibility check. Power flow is the grid operator's work."""
+    """The demand planner is a simulation. Power flow is the government's work."""
     _access(client, auth_headers, mode="on")
     page = client.get(BASE).json()
     text = json.dumps([page["doc"], page["live"]["features"], page["live"]["agents"]]).lower()
-    for claim in ("demand response", "use that can wait", "openadr", "stop button", "moved use"):
+    for claim in ("we control the", "we run the grid", "we have cut", "real-time control"):
         assert claim not in text, claim
-    assert not any("/demand" in e["path"] for e in page["live"]["api"]["endpoints"])
+    for s in page["doc"]["sections"]:
+        if s["id"] in ("planner", "planner-scope", "planner-wind", "planner-safety"):
+            assert "simulat" in (s["lead"] + s["body"]).lower(), s["id"]
+    slide = next(s for s in page["doc"]["sections"] if s["id"] == "planner")
+    assert "government decides" in slide["lead"].lower()
+    assert any("simulation" in f["name"] for f in page["live"]["features"]["features"])
 
 
 def test_a_broken_block_does_not_close_the_page(client, auth_headers, monkeypatch):

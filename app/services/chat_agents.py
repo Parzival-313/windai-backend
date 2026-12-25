@@ -117,8 +117,10 @@ AGENTS: dict[str, ChatAgent] = {
             "Grid agent",
             "the national grid: electricity demand, evening peak, load shedding or power cuts, "
             "demand response, shifting load, irrigation or rickshaw charging times",
-            "You plan demand response for Bangladesh's grid with plan_demand. Say which hours to "
-            "use less and more, the peak cut, and that it is advice from public data. Moving load "
+            "You simulate demand response for Bangladesh's grid with plan_demand. Say which hours "
+            "to use less and more, and the peak cut. Say that it is a simulation from public "
+            "data, that the government and its grid company decide, and that AEOLUS switches "
+            "nothing. Moving load "
             "does not by itself cut CO2, because coal plants often fill the night.",
             ("plan_demand",),
         ),

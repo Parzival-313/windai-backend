@@ -30,10 +30,6 @@ from app.services.showcase_service import DHAKA
 
 logger = logging.getLogger(__name__)
 CACHE_SECONDS = 20
-# AEOLUS checks virtual wind plants. Running the power grid is the government's work, so the
-# experimental grid planner is not part of the product that /docs describes.
-NOT_OURS = "/api/v1/demand"
-NOT_OUR_AGENTS = {"grid"}
 
 
 class Traffic:
@@ -87,8 +83,6 @@ def _counts(app: FastAPI, db: Session) -> dict[str, Any]:
 def _api(app: FastAPI, db: Session) -> dict[str, Any]:
     rows = []
     for path, methods in app.openapi()["paths"].items():
-        if path.startswith(NOT_OURS):
-            continue
         for method, op in methods.items():
             rows.append(
                 {
@@ -121,8 +115,7 @@ def _agents(app: FastAPI, db: Session) -> dict[str, Any]:
     return {
         "agents": [
             {"name": a.label, "does": a.routes, "tools": list(a.tools)}
-            for key, a in chat_agents.AGENTS.items()
-            if key not in NOT_OUR_AGENTS
+            for a in chat_agents.AGENTS.values()
         ],
         "models": list(get_settings().groq_models),
     }
@@ -161,6 +154,7 @@ _FEATURES = (
     ("Turbine layout", "Design", "/api/v1/sites/{site_id}/layout/generate", None),
     ("What-if: other turbines or numbers", "Design", "/api/v1/sites/{site_id}/what-if", None),
     ("Cost per unit, NPV and IRR in BDT", "Money", "/api/v1/sites/{site_id}/financials", None),
+    ("Demand planner: a simulation, the government decides", "Plan", "/api/v1/demand/plan", None),
     ("AI agents that act on the dashboard", "AI", "/api/v1/chat/stream", "AI chat"),
     ("AI insight for each report page", "AI", "/api/v1/sites/{site_id}/insight", "AI chat"),
     ("Site advisor in five steps", "AI", "/api/v1/advisor", "AI chat"),
@@ -334,7 +328,18 @@ def _grid_values(g: dict[str, Any]) -> dict[str, str]:
             f"g.{name}Worse": str(x["worsePeakDays"]),
             f"g.{name}Co2": f"{abs(x['co2AvoidedT']) / 1000:,.0f},000",
         }
+    for name, key in (("alone", "plan"), ("aloneRule", "rule"), ("alonePerfect", "perfect")):
+        x = alone["methods"][key]
+        out |= {
+            f"g.{name}Peak": f"{x['peakCutMw']:,}",
+            f"g.{name}Gwh": f"{x['outageAvoidedGwh']:,.0f}",
+            f"g.{name}Pct": f"{100 * x['outageAvoidedGwh'] / x['outageGwh']:.0f}",
+            f"g.{name}Worse": str(x["worsePeakDays"]),
+            f"g.{name}FuelBillion": f"{-x['fuelSavedBdt'] / 1e9:,.1f}",
+            f"g.{name}Co2": f"{-x['co2AvoidedT'] / 1000:,.0f},000",
+        }
     return out | {
+        "g.aloneOutageGwh": f"{alone['methods']['plan']['outageGwh']:,.0f}",
         "g.days": str(year["days"]),
         "g.windMw": f"{year['windMw']:,}",
         "g.windAvoidedGwh": f"{m['wind']['outageAvoidedGwh']:,.0f}",

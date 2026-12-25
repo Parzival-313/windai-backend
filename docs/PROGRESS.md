@@ -386,3 +386,10 @@ Every agent path had only been tested with scripted fakes. Against Groq (`openai
 - New section *Cox's Bazar: how we get 41 %* (`plant-gap`): eight steps from the live values, each with its source; every mention links to it, to the plan (TBS), the log (Power Grid) and "largest" (The Daily Star).
 - Found while checking: The Daily Star also reports 184 GWh in two years (92 a year, 37 % less) and a second, lower plan, 23 % of full power (121 GWh a year, 29 % less), and weaker wind as a possible reason. All three are shown.
 - **Links on slides:** during Present an inner link did nothing. It now opens the section over the slide; *Back to the slide* or Escape closes it.
+
+## The demand planner is back, as a simulation — 2026-12-25
+- The team chose to show it again. Wording rule: **Aeolus AI suggests, the government decides.** Nothing is connected, sent or switched. Tests on both sides check that the page says so.
+- **New slide 7, Demand Planner** (`planner`, visual `grid-demo`): usage, forecast, plan, savings on a real day, with up to 1,000 MW of virtual wind. The step "Control" is now "Plan". The savings step also gives the whole year, because one windy day looks too good. The deck has 16 slides.
+- **New in Proof:** what it is and who decides; the test on 340 days (463 MW lower peak against 48 for a fixed rule, 5 against 143 days with a higher peak); wind and moved use together (28 % fewer power cuts, range 22 to 36); seven rules and nine live tests; cost and payback. **Technical:** how it works.
+- **Said openly:** moved use alone burns more fuel (+BDT 4.2 billion, +594,000 t CO2); 1,050 MW is an assumption; no pilot; no check by a grid engineer.
+- The demand endpoints and the Grid agent are listed again; new values `g.alone*`; the page may now hold 100 sections (was 80; it has 81).
